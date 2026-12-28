@@ -7,10 +7,10 @@ Electron provides the desktop controller. The Python/MediaPipe engine remains re
 The portable package includes the official OBS Studio installer and its license
 notices. Run `./scripts/bundle_obs.ps1` from the repository root before
 packaging locally. This downloads the pinned installer and verifies its SHA-256.
-Starting video call output automatically installs OBS if the virtual camera
-is unavailable and OBS is absent from its default location. Windows requests
-administrator approval. The camera is retried after setup. Use **Install OBS
-Studio** to repair a custom or incomplete installation.
+Starting video call output repairs the installed OBS virtual camera when its
+setup script is available, or installs bundled OBS when it is absent. Windows
+requests administrator approval. The camera is retried once after setup.
+Use **Set up / repair OBS** to retry setup manually.
 The installer adds OBS Studio to Windows with normal administrator consent.
 The full OBS interface remains separate. ScreenFilter uses its registered
 virtual camera directly.

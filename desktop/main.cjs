@@ -47,9 +47,12 @@ function obsInstallerPath() {
     : path.join(__dirname, "resources", "obs");
   return path.join(directory, "OBS-Studio-33.0.3-Windows-x64-Installer.exe");
 }
-function obsInstalled() {
-  return fs.existsSync(path.join(process.env.ProgramFiles || "C:\\Program Files",
-    "obs-studio", "bin", "64bit", "obs64.exe"));
+function obsRepairScript() {
+  const root = path.join(process.env.ProgramFiles || "C:\\Program Files", "obs-studio");
+  return [
+    path.join(root, "core", "win-dshow", "data", "virtualcam-install.bat"),
+    path.join(root, "data", "obs-plugins", "win-dshow", "virtualcam-install.bat")
+  ].find(file => fs.existsSync(file));
 }
 function runObsInstaller(installer) {
   return new Promise(resolve => {
@@ -62,10 +65,23 @@ function runObsInstaller(installer) {
     }, error => resolve(!error));
   });
 }
+function runObsRepair(script) {
+  return new Promise(resolve => {
+    // Run OBS's own virtual-camera setup script with Windows administrator consent.
+    const command = "$ErrorActionPreference='Stop'; try { " +
+      "$commandLine='/d /c \"\"' + $env:SCREENFILTER_OBS_REPAIR + '\" < NUL\"'; " +
+      "$p=Start-Process -FilePath $env:ComSpec -ArgumentList $commandLine -Verb RunAs -Wait -PassThru; " +
+      "exit $p.ExitCode } catch { exit 1 }";
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+      windowsHide: true, env: { ...process.env, SCREENFILTER_OBS_REPAIR: script }
+    }, error => resolve(!error));
+  });
+}
 async function installObs(automatic = false) {
   if (worker || installingObs) return { ok: false, message: "Stop the camera and wait for setup to finish." };
+  const repair = obsRepairScript();
   const installer = obsInstallerPath();
-  if (!fs.existsSync(installer)) return { ok: false, message: "Bundled OBS installer is missing. Rebuild the desktop app." };
+  if (!repair && !fs.existsSync(installer)) return { ok: false, message: "Bundled OBS installer is missing. Rebuild the desktop app." };
   installingObs = true;
   try {
     if (!automatic) {
@@ -73,12 +89,14 @@ async function installObs(automatic = false) {
         type: "question", buttons: ["Install OBS Studio", "Cancel"], defaultId: 0, cancelId: 1,
         title: "Set up OBS Studio",
         message: "Install or repair OBS Studio?",
-        detail: "Windows will request administrator approval for the bundled official OBS Studio installer."
+        detail: "Windows will request administrator approval. ScreenFilter will repair the installed virtual camera or install the bundled OBS Studio."
       });
       if (answer.response !== 0) return { ok: false, message: "OBS installation canceled." };
     }
-    setPhase("installing", "Installing OBS Studio. Approve the Windows administrator prompt.");
-    const ok = await runObsInstaller(installer);
+    setPhase("installing", repair
+      ? "Repairing OBS Virtual Camera. Approve the Windows administrator prompt."
+      : "Installing OBS Studio. Approve the Windows administrator prompt.");
+    const ok = await (repair ? runObsRepair(repair) : runObsInstaller(installer));
     const message = ok ? "OBS Studio setup completed." : "OBS setup failed or administrator approval was canceled.";
     setPhase(ok ? "stopped" : "error", message);
     return { ok, message };
@@ -107,7 +125,9 @@ function startEngine(options = {}, retried = false) {
       if (status.state === "error") {
         needsObs = status.message.startsWith("OBS Virtual Camera is unavailable");
         addLog(status.message);
-        setPhase("error", status.message);
+        setPhase("error", needsObs && retried
+          ? "OBS Virtual Camera is still unavailable after setup. Close OBS and other camera tools, then retry or repair OBS Studio."
+          : status.message);
       }
     }
     const poll = setInterval(() => {
@@ -136,7 +156,7 @@ function startEngine(options = {}, retried = false) {
         code === 0 || stopping ? "Camera stopped." : "Camera engine exited. Check camera permissions and setup.");
       addLog("Camera engine exited (" + code + ").");
       try { fs.rmSync(directory, { recursive: true, force: true }); } catch (_) {}
-      if (needsObs && callOutput && !retried && !obsInstalled()) {
+      if (needsObs && callOutput && !retried && !stopping) {
         installObs(true).then(result => {
           if (result.ok) startEngine(options, true);
           else setPhase("error", result.message);

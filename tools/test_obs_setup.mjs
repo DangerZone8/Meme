@@ -19,7 +19,7 @@ async function fixture({ exists = true, installed = false, response = 0, install
     dialog: { showMessageBox: async () => ({ response }) }
   };
   const fs = {
-    existsSync: file => file.includes("obs64.exe") ? installed : exists,
+    existsSync: file => file.endsWith("virtualcam-install.bat") ? installed : exists,
     mkdtempSync: () => "/temp/session",
     readFileSync: () => JSON.stringify({ state: "error", message: "OBS Virtual Camera is unavailable. Install OBS Studio." }),
     rmSync() {}
@@ -73,10 +73,12 @@ test("call output installs missing OBS and retries the camera once", async () =>
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(app.installs.length, 1);
 });
-test("an existing OBS installation is not automatically reinstalled", async () => {
+test("an existing OBS installation repairs its virtual camera before retrying", async () => {
   const app = await fixture({ installed: true });
   app.handlers.get("engine:start")(null, { callOutput: true });
   app.children[0].emit("close", 1);
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(app.installs.length, 0);
+  assert.equal(app.installs.length, 1);
+  assert.match(app.installs[0].options.env.SCREENFILTER_OBS_REPAIR, /virtualcam-install\.bat$/);
+  assert.equal(app.children.length, 2);
 });

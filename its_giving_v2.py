@@ -965,8 +965,7 @@ def main():
     calib_path = os.path.join(USER_DATA_DIR, CALIB_FILE)
     base = Baseline() if args.no_calibration else Baseline.load(calib_path)
     if base.generic and not args.calibrate and not args.no_calibration:
-        print(f"No usable {CALIB_FILE}. Running on the generic baseline — everything is harder to\n"
-              f"trigger than it should be. Run:  python {os.path.basename(__file__)} --calibrate")
+        print("Using default expression settings. Calibration is optional.")
 
     model_paths = ensure_models()
     if not args.skip_check:
@@ -1023,11 +1022,16 @@ def main():
                 device="OBS Virtual Camera", backend="obs")
             print(f"Virtual camera: '{vcam.device}' (backend: {vcam.backend})  <- pick OBS Virtual Camera in Zoom / Meet")
         except Exception as e:
-            print(f"Virtual camera unavailable ({e}). Preview-only.")
+            print(f"Virtual camera unavailable ({e}).")
             if args.require_vcam:
-                report_status("error", "OBS Virtual Camera is unavailable. Install OBS Studio and close OBS before retrying.")
+                missing = "device not found" in str(e).lower() or "not installed" in str(e).lower()
+                if missing:
+                    report_status("error", "OBS Virtual Camera is unavailable. Install OBS Studio and close OBS before retrying.")
+                else:
+                    report_status("error", "OBS Virtual Camera could not start. Close OBS Studio and other ScreenFilter instances, then retry.")
                 cap.release()
                 sys.exit(1)
+            print("Continuing with local preview only.")
 
     face_det, score_face_det, hand_det, pose_det = build_detectors(model_paths)
     report_status("live", "OBS Virtual Camera is publishing." if vcam else "Preview only. No virtual camera output.")
