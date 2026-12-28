@@ -1,21 +1,18 @@
 const $ = id => document.getElementById(id);
-let setupPending = false;
-let cameraBusy = false;
 const log = line => {
   const box = $("logs");
   box.textContent = (box.textContent + "\n" + line).slice(-18000);
   box.scrollTop = box.scrollHeight;
 };
 function state(value) {
-  const busy = ["starting", "live", "stopping"].includes(value.phase);
-  cameraBusy = busy;
-  const labels = { stopped: "Stopped", starting: "Starting", live: "Running", stopping: "Stopping", error: "Needs attention" };
+  const busy = ["starting", "live", "stopping", "installing"].includes(value.phase);
+  const labels = { stopped: "Stopped", starting: "Starting", live: "Running", stopping: "Stopping", installing: "Installing OBS", error: "Needs attention" };
   $("status").textContent = labels[value.phase] || "Stopped";
   $("status").classList.toggle("running", value.phase === "live");
-  $("start").disabled = busy || setupPending;
-  $("stop").disabled = !busy || value.phase === "stopping";
+  $("start").disabled = busy;
+  $("stop").disabled = !busy || value.phase === "stopping" || value.phase === "installing";
   $("call-output").disabled = busy;
-  $("install-obs").disabled = busy || setupPending;
+  $("install-obs").disabled = busy;
   $("camera").disabled = busy;
   $("size").disabled = busy;
   const status = $("output-status");
@@ -24,7 +21,7 @@ function state(value) {
 }
 function outputHint() {
   return $("call-output").checked
-    ? "Video call output is enabled for the next start. OBS Studio must be installed."
+    ? "Video call output is enabled. ScreenFilter will install bundled OBS Studio if needed."
     : "Local preview only. Enable video call output to share reactions in calls.";
 }
 $("call-output").addEventListener("change", () => {
@@ -47,24 +44,12 @@ $("stop").addEventListener("click", async () => {
 });
 $("obs").addEventListener("click", () => window.itsGiving.obsHelp());
 $("install-obs").addEventListener("click", async () => {
-  if (setupPending) return;
-  setupPending = true;
-  $("install-obs").disabled = true;
-  $("start").disabled = true;
   try {
     const result = await window.itsGiving.installObs();
     $("output-status").textContent = result.message;
     $("output-status").classList.toggle("error", !result.ok);
     log(result.message);
   } catch (error) { log("OBS setup: " + error.message); }
-  finally {
-    setupPending = false;
-    $("install-obs").disabled = cameraBusy;
-    $("start").disabled = cameraBusy;
-  }
-});
-window.itsGiving.onObsProgress(percent => {
-  if (percent !== null) $("output-status").textContent = "Downloading OBS Studio… " + percent + "%";
 });
 window.itsGiving.onState(state);
 window.itsGiving.onLog(log);

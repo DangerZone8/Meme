@@ -50,7 +50,7 @@ button,select{font:inherit}button:focus-visible,select:focus-visible{outline:2px
         <input id="call-output" type="checkbox" role="switch" checked>
       </label>
       <div class="actions"><button class="btn primary" id="start">Start camera</button><button class="btn" id="stop" disabled>Stop</button><button class="btn" id="install-obs">Install OBS Studio</button><button class="btn" id="obs">Call setup</button></div>
-      <p class="note" id="output-status" role="status" aria-live="polite">Video call output is enabled for the next start. OBS Studio must be installed.</p>
+      <p class="note" id="output-status" role="status" aria-live="polite">Video call output is enabled. ScreenFilter will install bundled OBS Studio if needed.</p>
       <p class="note">Camera access starts after you press Start. Turn off video call output for a local preview only. Stop the camera to change this setting.</p>
       <p class="note"><span class="pill"><i></i> Multi-person tracking · up to 8 faces</span></p>
     </section>
@@ -61,7 +61,7 @@ button,select{font:inherit}button:focus-visible,select:focus-visible{outline:2px
         <div class="step"><span class="step-no">02</span><div><strong>Open your meeting settings</strong><p>Go to the Video or Camera section in your meeting app.</p></div></div>
         <div class="step"><span class="step-no">03</span><div><strong>Select OBS Virtual Camera</strong><p>Choose it as the camera source for your call.</p></div></div>
       </div>
-      <p class="note">Use Install OBS Studio for a one-time download and virtual camera setup. Close OBS Studio before starting ScreenFilter.</p>
+      <p class="note">Starting video call output installs bundled OBS Studio when needed. Windows may request administrator approval. Use Install OBS Studio to repair setup.</p>
     </section>
   </div>
   <section class="card log-card"><div class="log-head"><h2>Engine activity</h2><span>LOCAL STATUS OUTPUT</span></div><div id="logs">Waiting for the reaction engine…</div></section>

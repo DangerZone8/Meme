@@ -1,75 +1,82 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, existsSync, readFileSync as readFile, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
 import path from "node:path";
-import { createHash } from "node:crypto";
 import vm from "node:vm";
-import setup from "../desktop/obs-setup.cjs";
 
 const source = readFileSync(new URL("../desktop/main.cjs", import.meta.url), "utf8");
-async function fixture({ response = 0, downloadError = "", openError = "" } = {}) {
-  const handlers = new Map(), opened = [], downloads = [];
+async function fixture({ exists = true, installed = false, response = 0, installError = null } = {}) {
+  const handlers = new Map(), installs = [], children = [], states = [];
   const electron = {
-    app: { isPackaged: true, whenReady: () => Promise.resolve(), getPath: () => "/data", on() {}, quit() {} },
+    app: { isPackaged: true, whenReady: () => Promise.resolve(), getPath: () => "/temp", on() {}, quit() {} },
     BrowserWindow: class {
-      constructor() { this.webContents = { send() {} }; }
+      constructor() { this.webContents = { send: (channel, value) => states.push([channel, value]) }; }
       isDestroyed() { return false; }
       on() {} loadFile() {}
     },
     ipcMain: { handle(name, fn) { handlers.set(name, fn); } },
-    dialog: { showMessageBox: async () => ({ response }) },
-    shell: { openPath: async file => { opened.push(file); return openError; } },
-    net: { fetch() {} }
+    dialog: { showMessageBox: async () => ({ response }) }
+  };
+  const fs = {
+    existsSync: file => file.includes("obs64.exe") ? installed : exists,
+    mkdtempSync: () => "/temp/session",
+    readFileSync: () => JSON.stringify({ state: "error", message: "OBS Virtual Camera is unavailable. Install OBS Studio." }),
+    rmSync() {}
+  };
+  const childProcess = {
+    spawn() {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => {};
+      children.push(child);
+      return child;
+    },
+    execFile(command, args, options, callback) {
+      installs.push({ command, args, options });
+      callback(installError);
+    }
   };
   vm.runInNewContext(source, {
     require(name) {
       if (name === "electron") return electron;
-      if (name === "node:fs") return {};
+      if (name === "node:fs") return fs;
       if (name === "node:path") return path;
-      if (name === "node:child_process") return {};
-      if (name === "./obs-setup.cjs") return { downloadInstaller: async dir => {
-        downloads.push(dir);
-        if (downloadError) throw new Error(downloadError);
-        return "/cache/installer.exe";
-      } };
+      if (name === "node:child_process") return childProcess;
       throw new Error(name);
     },
-    process: { resourcesPath: "/app/resources", platform: "win32" }, __dirname: "/app"
+    process: { resourcesPath: "/app/resources", platform: "win32", env: { ProgramFiles: "/programs" } },
+    __dirname: "/app", setInterval: () => 1, clearInterval() {}
   });
   await Promise.resolve();
-  return { install: () => handlers.get("app:install-obs")(), opened, downloads };
+  return { handlers, installs, children, states };
 }
-test("downloads only after confirmation and reports setup errors", async () => {
-  const app = await fixture();
-  assert.equal((await app.install()).ok, true);
-  assert.equal(app.downloads.length, 1);
-  assert.equal(app.opened.length, 1);
+test("manual setup requires confirmation and reports canceled elevation", async () => {
   const canceled = await fixture({ response: 1 });
-  assert.equal((await canceled.install()).ok, false);
-  assert.equal(canceled.downloads.length, 0);
-  const failed = await fixture({ downloadError: "Offline" });
-  assert.match((await failed.install()).message, /Offline/);
-  assert.equal(failed.opened.length, 0);
-  const launch = await fixture({ openError: "Unable to open" });
-  assert.match((await launch.install()).message, /Unable to open/);
+  assert.equal((await canceled.handlers.get("app:install-obs")()).ok, false);
+  assert.equal(canceled.installs.length, 0);
+  const failed = await fixture({ installError: new Error("Canceled") });
+  assert.equal((await failed.handlers.get("app:install-obs")()).ok, false);
+  const missing = await fixture({ exists: false });
+  assert.match((await missing.handlers.get("app:install-obs")()).message, /missing/);
 });
-test("download verifies content, caches it, and removes incomplete files", async () => {
-  const directory = mkdtempSync(path.join(tmpdir(), "screenfilter-test-"));
-  const bytes = Buffer.from("test installer");
-  const spec = { name: "test.exe", url: "https://example.invalid/test", size: bytes.length,
-    sha256: createHash("sha256").update(bytes).digest("hex") };
-  try {
-    let calls = 0;
-    const fetchFile = async () => { calls++; return new Response(bytes); };
-    const file = await setup.downloadInstaller(directory, fetchFile, () => {}, spec);
-    assert.deepEqual(readFile(file), bytes);
-    assert.equal(await setup.downloadInstaller(directory, fetchFile, () => {}, spec), file);
-    assert.equal(calls, 1);
-    const bad = { ...spec, name: "bad.exe", sha256: "0".repeat(64) };
-    await assert.rejects(setup.downloadInstaller(directory, fetchFile, () => {}, bad), /checksum/);
-    assert.equal(existsSync(path.join(directory, "bad.exe.part")), false);
-    assert.equal(existsSync(path.join(directory, "bad.exe")), false);
-    await assert.rejects(setup.downloadInstaller(directory, async () => new Response(null, { status: 503 }), () => {}, bad), /503/);
-  } finally { rmSync(directory, { recursive: true, force: true }); }
+test("call output installs missing OBS and retries the camera once", async () => {
+  const app = await fixture();
+  assert.equal(app.handlers.get("engine:start")(null, { callOutput: true }).ok, true);
+  app.children[0].emit("close", 1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.installs.length, 1);
+  assert.equal(app.installs[0].command, "powershell.exe");
+  assert.match(app.installs[0].args.at(-1), /RunAs/);
+  assert.match(app.installs[0].args.at(-1), /\/S/);
+  assert.equal(app.children.length, 2);
+  app.children[1].emit("close", 1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.installs.length, 1);
+});
+test("an existing OBS installation is not automatically reinstalled", async () => {
+  const app = await fixture({ installed: true });
+  app.handlers.get("engine:start")(null, { callOutput: true });
+  app.children[0].emit("close", 1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.installs.length, 0);
 });

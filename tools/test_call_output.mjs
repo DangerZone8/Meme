@@ -33,7 +33,6 @@ function fixture() {
     obsHelp: async () => {},
     installObs: async () => ({ ok: true, message: "OBS installer opened." }),
     onState: fn => { onState = fn; },
-    onObsProgress: () => {},
     onLog: () => {}
   };
   vm.runInNewContext(source, { document: { getElementById: element }, window: { itsGiving: api } });
@@ -67,7 +66,7 @@ test("preview mode and startup failures are visible", async () => {
   assert.equal(app.element("start").disabled, false);
 });
 
-test("on-demand OBS setup reports its result", async () => {
+test("bundled OBS setup reports its result", async () => {
   const app = fixture();
   await Promise.resolve();
   await app.element("install-obs").fire("click");

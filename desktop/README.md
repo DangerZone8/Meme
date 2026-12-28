@@ -4,10 +4,14 @@ Electron provides the desktop controller. The Python/MediaPipe engine remains re
 
 ## Windows build
 
-The portable package downloads the official OBS Studio installer on demand
-when the user selects **Install OBS Studio**. The app verifies its pinned
-SHA-256 and caches it in the user's application data folder. The installer
-adds OBS Studio to Windows with normal administrator consent.
+The portable package includes the official OBS Studio installer and its license
+notices. Run `./scripts/bundle_obs.ps1` from the repository root before
+packaging locally. This downloads the pinned installer and verifies its SHA-256.
+Starting video call output automatically installs OBS if the virtual camera
+is unavailable and OBS is absent from its default location. Windows requests
+administrator approval. The camera is retried after setup. Use **Install OBS
+Studio** to repair a custom or incomplete installation.
+The installer adds OBS Studio to Windows with normal administrator consent.
 The full OBS interface remains separate. ScreenFilter uses its registered
 virtual camera directly.
 
@@ -28,7 +32,7 @@ The desktop shell launches the engine as a child process and terminates it when 
 
 ## OBS Virtual Camera
 
-The engine connects directly to `OBS Virtual Camera` using the OBS backend in `pyvirtualcam`. Use **Install OBS Studio** in Camera control to download and run the official installer once, then **close OBS before starting ScreenFilter**. Enable **Video call output**, start the camera, and select **OBS Virtual Camera** in Zoom, Google Meet, Teams, or Discord. Do not also start OBS's own Virtual Camera output while the engine is using the device.
+The engine connects directly to `OBS Virtual Camera` using the OBS backend in `pyvirtualcam`. Use **Install OBS Studio** in Camera control to run the bundled official installer once, then **close OBS before starting ScreenFilter**. Enable **Video call output**, start the camera, and select **OBS Virtual Camera** in Zoom, Google Meet, Teams, or Discord. Do not also start OBS's own Virtual Camera output while the engine is using the device.
 
 In Camera control, enable **Video call output** and press **Start camera**. The status shows when publishing starts or when the virtual camera is unavailable. Stop the camera before changing output mode. Turn the switch off for a local preview. Each calling app must support virtual cameras and must be configured to use OBS Virtual Camera in its own settings.
 
