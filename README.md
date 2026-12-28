@@ -16,7 +16,7 @@ The Release exists as the binary-hosting mechanism, but users clicking the websi
 
 ## OBS Virtual Camera
 
-1. Start video call output in ScreenFilter. If OBS Studio is missing, ScreenFilter runs the bundled installer and Windows requests administrator approval.
+1. Start video call output in ScreenFilter. If OBS Studio is missing, ScreenFilter offers to download the official installer and Windows requests administrator approval. Existing installations are reused.
 2. Close OBS before starting It's Giving. The Python engine writes frames directly to the OBS Virtual Camera device through `pyvirtualcam`.
 3. Start the meme camera from the desktop controller.
 4. In Zoom, Google Meet, Teams, or Discord, select **OBS Virtual Camera** as the camera.
@@ -72,3 +72,16 @@ Expression labels are estimates of visible facial cues. Accuracy varies
 with lighting, pose, occlusion and the individual. The automated tests
 check conversion and fusion behavior. Measuring real-world accuracy
 requires labeled webcam footage.
+
+## Troubleshooting camera startup
+
+Use **Open engine log** in Camera control after a failed start. The log
+is overwritten on each start. Check the final lines for the startup error.
+
+ScreenFilter checks standard and registered OBS Studio locations before
+offering setup. An existing installation is never replaced by the bundled
+installer. For a portable or custom installation, choose **Use existing OBS**
+and select its `bin/64bit/obs64.exe`. Close OBS and other camera tools before
+starting video call output. If the installed virtual camera is unavailable,
+check its installation in OBS or use the setup button to repair it where
+the OBS installation provides a repair script.

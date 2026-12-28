@@ -100,14 +100,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          pyinstaller --noconfirm --clean --onefile --windowed --name ItsGiving --collect-all mediapipe --collect-all cv2 --collect-all numpy --collect-all PIL --hidden-import pyvirtualcam --add-data "assets;assets" --add-data "models;models" its_giving_v2.py
+          pyinstaller --noconfirm --clean --onefile --windowed --name ItsGiving --collect-all mediapipe --collect-all cv2 --collect-all numpy --collect-all PIL --hidden-import pyvirtualcam --add-data "assets;assets" --add-data "models;models" engine_entry.py
           if (!(Test-Path "dist/ItsGiving.exe")) { throw "Portable app executable was not created." }
           if ((Get-Item "dist/ItsGiving.exe").Length -lt 50000000) { throw "Portable executable is unexpectedly small; dependencies may be missing." }
       - name: Verify portable Python engine (x64, SHA-256, launch)
         run: python tools/verify_portable_app.py dist/ItsGiving.exe --smoke-test
-      - name: Bundle official OBS Studio installer
-        shell: pwsh
-        run: ./scripts/bundle_obs.ps1
+      - name: Test packaged camera models and assets
+        run: python tools/test_packaged_engine.py dist/ItsGiving.exe
       - name: Package Python engine into Electron desktop app
         shell: pwsh
         run: |
@@ -128,7 +127,8 @@ jobs:
           # are both x64; do not mistake the bootstrapper's architecture for the app's.
           python tools/verify_portable_app.py desktop/dist/win-unpacked/ItsGiving.exe
           python tools/verify_portable_app.py desktop/dist/win-unpacked/resources/ItsGiving.exe
-          if (!(Test-Path "desktop/dist/win-unpacked/resources/obs/OBS-Studio-33.0.3-Windows-x64-Installer.exe")) { throw "Bundled OBS installer missing." }
+          python tools/test_packaged_desktop.py desktop/dist/win-unpacked/ItsGiving.exe
+          if ($LASTEXITCODE -ne 0) { throw "Packaged desktop startup test failed." }
           $sourceHash = (Get-FileHash dist/ItsGiving.exe -Algorithm SHA256).Hash
           $bundledHash = (Get-FileHash desktop/dist/win-unpacked/resources/ItsGiving.exe -Algorithm SHA256).Hash
           if ($sourceHash -ne $bundledHash) { throw "Bundled Python engine does not match the verified source executable." }

@@ -13,6 +13,7 @@ function state(value) {
   $("stop").disabled = !busy || value.phase === "stopping" || value.phase === "installing";
   $("call-output").disabled = busy;
   $("install-obs").disabled = busy;
+  $("select-obs").disabled = busy;
   $("camera").disabled = busy;
   $("size").disabled = busy;
   const status = $("output-status");
@@ -21,7 +22,7 @@ function state(value) {
 }
 function outputHint() {
   return $("call-output").checked
-    ? "Video call output is enabled. ScreenFilter will install bundled OBS Studio if needed."
+    ? "Video call output is enabled. ScreenFilter uses your existing OBS installation or offers to download it if missing."
     : "Local preview only. Enable video call output to share reactions in calls.";
 }
 $("call-output").addEventListener("change", () => {
@@ -44,6 +45,20 @@ $("stop").addEventListener("click", async () => {
 });
 $("obs").addEventListener("click", () => window.itsGiving.obsHelp());
 $("credits").addEventListener("click", () => window.itsGiving.credits());
+$("select-obs").addEventListener("click", async () => {
+  try {
+    const result = await window.itsGiving.selectObs();
+    $("output-status").textContent = result.message;
+    $("output-status").classList.toggle("error", !result.ok);
+    log(result.message);
+  } catch (error) { log("OBS selection: " + error.message); }
+});
+$("engine-log").addEventListener("click", async () => {
+  try {
+    const error = await window.itsGiving.engineLog();
+    if (error) log("Engine log: " + error);
+  } catch (error) { log("Engine log: " + error.message); }
+});
 $("install-obs").addEventListener("click", async () => {
   try {
     const result = await window.itsGiving.installObs();
