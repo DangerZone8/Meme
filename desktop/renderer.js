@@ -43,6 +43,7 @@ $("stop").addEventListener("click", async () => {
   log(result.message);
 });
 $("obs").addEventListener("click", () => window.itsGiving.obsHelp());
+$("credits").addEventListener("click", () => window.itsGiving.credits());
 $("install-obs").addEventListener("click", async () => {
   try {
     const result = await window.itsGiving.installObs();

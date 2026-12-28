@@ -80,19 +80,19 @@
         <div class="windowbar"><div class="dots"><i></i><i></i><i></i></div><span class="windowname">SCREENFILTER / CAMERA STUDIO</span><span class="live">● READY</span></div>
         <div class="product-body"><aside class="rail" aria-hidden="true"><i class="active">◉</i><i>✳</i><i>⌘</i><i>⚙</i></aside>
           <div class="preview-area"><div class="preview-head"><strong>Reaction preview</strong><span>ILLUSTRATIVE UI</span></div>
-            <div class="camera-scene"><div class="face"><img src="assets/open_mouth.jpeg" alt="Example reaction overlay"></div><div class="reaction">NO WAY 😭</div><span class="scene-tag">EXPRESSION DETECTED · DEMO</span></div>
+            <div class="camera-scene"><div class="face"><img src="assets/open_mouth.jpeg" alt="Example reaction overlay"></div><div class="reaction">NO WAY</div><span class="scene-tag">EXPRESSION DETECTED · DEMO</span></div>
             <div class="preview-footer"><span>FACE TRACKING <b>● DEMO</b></span><span>REACTION OVERLAY <b>ACTIVE</b></span></div>
           </div>
         </div>
       </div>
     </div></section>
-    <div class="ticker"><div class="wrap ticker-row"><b>26 built-in reactions</b><span>●</span><b>Face + gesture detection</b><span>●</span><b>Local Windows processing</b><span>●</span><b>Made for camera calls</b></div></div>
+    <div class="ticker"><div class="wrap ticker-row"><b>33 built-in reactions</b><span>●</span><b>Face + gesture detection</b><span>●</span><b>Local Windows processing</b><span>●</span><b>Made for camera calls</b></div></div>
     <section class="section" id="features"><div class="wrap">
       <div class="section-head"><div class="index">01 / WHAT IT DOES</div><div><h2>One camera. A whole range of reactions.</h2><p class="intro">The desktop engine reads facial and gesture cues, then selects a matching reaction overlay. The camera processing happens on your Windows computer.</p></div></div>
       <div class="feature-grid">
-        <article class="feature"><span class="feature-no">01 — REACTIONS</span><div><div class="feature-icon">✳</div><h3>26 reaction types</h3><p>From shock to side-eye to full disbelief, the reaction set gives your camera a little more personality.</p></div></article>
-        <article class="feature"><span class="feature-no">02 — TRACKING</span><div><div class="feature-icon">◎</div><h3>Expression-aware</h3><p>Face, hand and pose signals help the engine choose a reaction that follows what is happening on camera.</p></div></article>
-        <article class="feature"><span class="feature-no">03 — DESKTOP</span><div><div class="feature-icon">▣</div><h3>Portable Windows app</h3><p>Download the app file and run it. No separate Python installation or setup wizard is needed.</p></div></article>
+        <article class="feature"><span class="feature-no">01 — REACTIONS</span><div><div class="feature-icon">01</div><h3>33 reaction types</h3><p>From shock to side-eye to full disbelief, the reaction set gives your camera a little more personality.</p></div></article>
+        <article class="feature"><span class="feature-no">02 — TRACKING</span><div><div class="feature-icon">02</div><h3>Expression-aware</h3><p>Face, hand and pose signals help the engine choose a reaction that follows what is happening on camera.</p></div></article>
+        <article class="feature"><span class="feature-no">03 — DESKTOP</span><div><div class="feature-icon">03</div><h3>Portable Windows app</h3><p>Download the app file and run it. No separate Python installation or setup wizard is needed.</p></div></article>
       </div>
     </div></section>
     <section class="section" id="how"><div class="wrap">
@@ -108,7 +108,7 @@
       <div class="demo-shell"><div class="demo-head"><strong>Reaction preview</strong><span>WEBSITE DEMO · NO CAMERA ACCESS</span></div>
         <div class="demo-content"><div class="demo-copy"><div class="eyebrow">TRY THE REACTIONS</div><h3 id="demo-title">The plot thickens.</h3><p id="demo-description">Choose a reaction below to preview the kind of overlay the desktop app can display.</p>
           <div class="reaction-buttons"><button type="button" data-reaction="0" aria-pressed="true">Disbelief</button><button type="button" data-reaction="1" aria-pressed="false">Side-eye</button><button type="button" data-reaction="2" aria-pressed="false">Celebration</button><button type="button" data-reaction="3" aria-pressed="false">Confused</button></div>
-        </div><div class="demo-output"><div class="demo-face"><img id="demo-image" src="assets/open_mouth.jpeg" alt="Selected reaction overlay"></div><div class="demo-sticker" id="demo-sticker">NO WAY 😭</div><span class="demo-caption">ILLUSTRATIVE PREVIEW · NOT A LIVE CAMERA</span></div></div>
+        </div><div class="demo-output"><div class="demo-face"><img id="demo-image" src="assets/photo_shocked.jpg" alt="Selected reaction overlay"></div><div class="demo-sticker" id="demo-sticker">NO WAY</div><span class="demo-caption">ILLUSTRATIVE PREVIEW · NOT A LIVE CAMERA</span></div></div>
       </div>
     </div></section>
     <section class="download-section" id="download"><div class="wrap">
@@ -123,17 +123,17 @@
       <details><summary>Does it need Python?</summary><p>No separate Python installation is required for the packaged Windows app. The engine is bundled with the desktop application.</p></details>
     </div></div></section>
   </main>
-  <footer><div class="wrap footer-row"><span>SCREENFILTER · CAMERA REACTIONS, WITH PERSONALITY.</span><div class="footer-links"><a href="https://github.com/DangerZone8/Meme" target="_blank" rel="noreferrer">GitHub ↗</a><a href="#features">Features</a><a href="#download">Download</a></div></div></footer>
+  <footer><div class="wrap footer-row"><span>SCREENFILTER · CAMERA REACTIONS, WITH PERSONALITY.</span><div class="footer-links"><a href="https://github.com/DangerZone8/Meme" target="_blank" rel="noreferrer">GitHub ↗</a><a href="#features">Features</a><a href="#download">Download</a><a href="assets/REACTION-CREDITS.md">Reaction credits</a></div></div></footer>
   <script>
     const menu=document.getElementById("menu"),nav=document.getElementById("navlinks");
     menu.addEventListener("click",()=>{const open=nav.classList.toggle("open");menu.setAttribute("aria-expanded",String(open));menu.textContent=open?"×":"☰";});
     nav.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>{nav.classList.remove("open");menu.setAttribute("aria-expanded","false");menu.textContent="☰";}));
-    const images=["open_mouth.jpeg","suspicious.jpeg","heart.jpeg","time_out.jpeg"];
+    const images=["photo_shocked.jpg","photo_eye_roll.jpg","photo_grin.jpg","photo_confused.jpg"];
     const reactions=[
-      {title:"The plot thickens.",sticker:"NO WAY 😭",description:"The disbelief reaction: for the moment when the story takes a turn you did not see coming."},
-      {title:"Noted. Very noted.",sticker:"SIDE EYE 👀",description:"The side-eye reaction: a little skepticism, delivered without saying a word."},
-      {title:"We love to see it.",sticker:"LET'S GOOO ✨",description:"The celebration reaction: for a win, a breakthrough or a surprisingly good idea."},
-      {title:"Wait… what?",sticker:"HUH? 🤨",description:"The confused reaction: when the explanation needs one more explanation."}
+      {title:"The plot thickens.",sticker:"NO WAY",description:"The disbelief reaction: for the moment when the story takes a turn you did not see coming."},
+      {title:"Noted. Very noted.",sticker:"SIDE EYE",description:"The side-eye reaction: a little skepticism, delivered without saying a word."},
+      {title:"We love to see it.",sticker:"LET'S GOOO",description:"The celebration reaction: for a win, a breakthrough or a surprisingly good idea."},
+      {title:"Wait… what?",sticker:"HUH?",description:"The confused reaction: when the explanation needs one more explanation."}
     ];
     document.querySelectorAll("[data-reaction]").forEach(button=>button.addEventListener("click",()=>{
       const item=reactions[Number(button.dataset.reaction)];

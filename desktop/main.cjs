@@ -180,6 +180,15 @@ app.whenReady().then(() => {
   ipcMain.handle("engine:stop", () => stopEngine());
   ipcMain.handle("engine:status", () => ({ phase, callOutput, logs: workerLog }));
   ipcMain.handle("app:install-obs", () => installObs());
+  ipcMain.handle("app:credits", async () => {
+    const file = app.isPackaged
+      ? path.join(process.resourcesPath, "REACTION-CREDITS.md")
+      : path.resolve(__dirname, "..", "assets", "REACTION-CREDITS.md");
+    let detail = "Reaction credits are available in the project repository.";
+    try { detail = fs.readFileSync(file, "utf8"); } catch (_) {}
+    await dialog.showMessageBox(win, { type: "info", title: "Reaction credits",
+      message: "Reaction photo credits and licenses", detail });
+  });
   ipcMain.handle("app:obs-help", async () => {
     await dialog.showMessageBox(win, {
       type: "info", title: "Video call setup",

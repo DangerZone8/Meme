@@ -31,6 +31,10 @@
       {
         "from": "resources/obs",
         "to": "obs"
+      },
+      {
+        "from": "../assets/REACTION-CREDITS.md",
+        "to": "REACTION-CREDITS.md"
       }
     ],
     "win": {

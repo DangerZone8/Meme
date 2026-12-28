@@ -42,6 +42,8 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn({"from": "resources/obs", "to": "obs"}, build["extraResources"])
         self.assertIn("dist:win", self.package["scripts"])
         self.assertIn("assets/**", build["files"])
+        self.assertIn({"from": "../assets/REACTION-CREDITS.md", "to": "REACTION-CREDITS.md"},
+                      build["extraResources"])
 
     def test_preload_renderer_and_main_share_the_same_ipc_contract(self):
         exposed_methods = {
@@ -71,7 +73,7 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn("num_faces=8", engine)
         self.assertIn("num_hands=8", engine)
         self.assertIn("num_poses=8", engine)
-        self.assertIn('m.get("smile", 0.0) > 0.52', engine)
+        self.assertIn("class ReactionGate", engine)
         self.assertIn("def enhance_camera_frame(frame):", engine)
         self.assertIn("cv2.createCLAHE", engine)
         self.assertIn("for person_id, face, (hands, body) in zip(face_ids, faces, people):", engine)
@@ -88,7 +90,7 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn('role="switch" checked', self.html)
 
     def test_website_reaction_images_exist(self):
-        for name in ("open_mouth.jpeg", "suspicious.jpeg", "heart.jpeg", "time_out.jpeg"):
+        for name in ("photo_shocked.jpg", "photo_eye_roll.jpg", "photo_grin.jpg", "photo_confused.jpg"):
             self.assertIn(name, self.website)
             self.assertTrue((ROOT / "assets" / name).is_file())
 

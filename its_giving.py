@@ -144,13 +144,6 @@ def to_bgra(img):
     return img
 
 
-def placeholder(label):
-    img = np.zeros((300, 300, 4), np.uint8)
-    cv2.circle(img, (150, 150), 140, (0, 0, 255, 220), -1)
-    cv2.putText(img, label, (12, 160), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255, 255), 2)
-    return Asset([img], [100])
-
-
 def find_asset_file(pose):
     adir = os.path.join(HERE, "assets")
     if not os.path.isdir(adir):
@@ -166,8 +159,8 @@ def find_asset_file(pose):
 def load_asset(pose):
     path = find_asset_file(pose)
     if path is None:
-        print(f"  {pose:16s} missing -> placeholder")
-        return placeholder(pose)
+        print(f"  {pose:16s} missing reaction asset")
+        raise FileNotFoundError(f"Missing or unreadable reaction asset: {pose}")
     frames, durations = [], []
     if path.lower().endswith(".gif"):
         from PIL import Image, ImageSequence
@@ -180,8 +173,8 @@ def load_asset(pose):
         if img is not None:
             frames, durations = [to_bgra(img)], [100]
     if not frames:
-        print(f"  {pose:16s} could not read {os.path.basename(path)} -> placeholder")
-        return placeholder(pose)
+        print(f"  {pose:16s} could not read {os.path.basename(path)}")
+        raise FileNotFoundError(f"Missing or unreadable reaction asset: {pose}")
     print(f"  {pose:16s} {os.path.basename(path)}  ({len(frames)} frame{'s' if len(frames) > 1 else ''})")
     return Asset(frames, durations)
 

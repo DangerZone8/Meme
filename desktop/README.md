@@ -39,3 +39,5 @@ In Camera control, enable **Video call output** and press **Start camera**. The 
 The CI smoke test opens that backend and sends synthetic frames. It does not test a physical webcam or verify reception inside a meeting app. Those require a live Windows test.
 
 Camera use is opt-in: users press Start, can stop the engine, and should tell meeting participants when using effects.
+
+Reaction photo attribution is available through the desktop app's **Reaction credits** button.

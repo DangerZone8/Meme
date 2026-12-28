@@ -112,7 +112,8 @@ class FaceReplacementTests(unittest.TestCase):
         self.assertGreater(float(np.mean(enhanced)), float(np.mean(frame)))
 
     def test_expanded_reaction_library_loads_every_asset_before_camera_loop(self):
-        self.assertEqual(len(POSES), 26)
+        self.assertGreaterEqual(len(POSES), 33)
+        self.assertEqual(len(POSES), len(set(POSES)))
         loaded = {pose: load_asset(pose) for pose in POSES}
         self.assertEqual(set(loaded), set(POSES))
         self.assertTrue(all(asset.frames and asset.total > 0 for asset in loaded.values()))

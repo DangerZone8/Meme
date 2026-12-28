@@ -31,7 +31,8 @@ from mediapipe.tasks.python import vision
 POSES = ["time_out", "heart", "cover_nose", "crashing_out", "dance", "nose_closed", "flirty", "hand_up",
          "tongue_out", "open_mouth", "disgusted", "talking_to_wall", "suspicious", "spin",
          "shocked", "laughing", "crying", "confused", "facepalm", "clapping", "head_nod",
-         "head_shake", "shrug", "arms_up", "angry", "wink"]
+         "head_shake", "shrug", "arms_up", "angry", "wink",
+         "smirk", "yawn", "pout", "eye_roll", "cheek_puff", "grin", "silly"]
 TEST_KEYS = "1234567890-=[]"
 
 FACE_SCALE = 2.0
@@ -41,13 +42,26 @@ HOLD_SECONDS = 0.4
 # Expression matches can react on the first frame. Spatial hand/body gestures
 # need two consecutive frames (about 33–67 ms at normal webcam rates) to avoid
 # accidental triggers from landmark jitter.
-ARM = {pose: 2 for pose in POSES}
-# Keep expression and sustained-pose selections stable for two frames (~67 ms
-# at 30 fps). One-frame motion events remain immediate so nods/claps still feel
-# responsive without allowing noisy blendshape/hand landmarks to flicker memes.
-for pose in ("clapping", "head_nod", "head_shake", "shrug"):
-    ARM[pose] = 1
-ARM["spin"] = 3
+REACTION_DELAY = {
+    "clapping": 0.0, "head_nod": 0.0, "head_shake": 0.0, "shrug": 0.0,
+    "open_mouth": 0.22, "yawn": 0.65, "eye_roll": 0.25, "wink": 0.18,
+    "cheek_puff": 0.18, "spin": 0.20,
+}
+
+
+class ReactionGate:
+    """Require a continuous cue for a time interval, independent of frame rate."""
+
+    def __init__(self):
+        self.candidate = None
+        self.since = 0.0
+
+    def update(self, raw, now):
+        if raw != self.candidate:
+            self.candidate, self.since = raw, now
+        if raw and now - self.since >= REACTION_DELAY.get(raw, 0.12):
+            return raw
+        return None
 
 Z = dict(
     jaw_open=3.8,
@@ -359,42 +373,6 @@ def to_bgra(img):
     return img
 
 
-def placeholder(label):
-    """Create a lightweight original reaction sticker when no custom art exists."""
-    img = np.zeros((420, 420, 4), np.uint8)
-    palettes = {
-        "shocked": (30, 170, 255, 255), "laughing": (60, 220, 90, 255),
-        "crying": (230, 120, 70, 255), "confused": (210, 90, 210, 255),
-        "facepalm": (100, 180, 240, 255), "clapping": (70, 210, 230, 255),
-        "head_nod": (100, 220, 170, 255), "head_shake": (180, 120, 240, 255),
-        "shrug": (90, 190, 255, 255), "arms_up": (80, 220, 120, 255),
-        "angry": (70, 70, 240, 255), "wink": (210, 190, 60, 255),
-    }
-    color = palettes.get(label, (80, 180, 240, 255))
-    cv2.circle(img, (210, 190), 164, color, -1, cv2.LINE_AA)
-    cv2.circle(img, (210, 190), 164, (255, 255, 255, 255), 9, cv2.LINE_AA)
-    # Expression face artwork is intentionally original and generated locally.
-    eye_y = 145
-    if label == "wink":
-        cv2.ellipse(img, (150, eye_y), (28, 12), 0, 0, 180, (20, 20, 20, 255), 9)
-    else:
-        cv2.circle(img, (150, eye_y), 17, (20, 20, 20, 255), -1, cv2.LINE_AA)
-    cv2.circle(img, (265, eye_y), 17, (20, 20, 20, 255), -1, cv2.LINE_AA)
-    if label in ("shocked", "confused", "crying"):
-        cv2.ellipse(img, (210, 235), (35, 48 if label == "shocked" else 25), 0, 0, 360,
-                    (20, 20, 20, 255), -1, cv2.LINE_AA)
-    elif label in ("laughing", "clapping"):
-        cv2.ellipse(img, (210, 220), (58, 35), 0, 0, 180, (20, 20, 20, 255), 9, cv2.LINE_AA)
-    else:
-        cv2.ellipse(img, (210, 235), (42, 12), 0, 0, 180, (20, 20, 20, 255), 8, cv2.LINE_AA)
-    if label == "crying":
-        cv2.ellipse(img, (150, 190), (12, 30), 15, 0, 360, (255, 255, 255, 230), -1)
-        cv2.ellipse(img, (265, 190), (12, 30), 15, 0, 360, (255, 255, 255, 230), -1)
-    cv2.putText(img, label.replace("_", " ").upper(), (45, 365), cv2.FONT_HERSHEY_DUPLEX,
-                0.75, (255, 255, 255, 255), 2, cv2.LINE_AA)
-    return Asset([img], [100])
-
-
 def find_asset_file(pose):
     adir = os.path.join(HERE, "assets")
     if not os.path.isdir(adir):
@@ -410,8 +388,8 @@ def find_asset_file(pose):
 def load_asset(pose):
     path = find_asset_file(pose)
     if path is None:
-        print(f"  {pose:16s} missing -> placeholder")
-        return placeholder(pose)
+        print(f"  {pose:16s} missing reaction asset")
+        raise FileNotFoundError(f"Missing or unreadable reaction asset: {pose}")
     frames, durations = [], []
     if path.lower().endswith(".gif"):
         from PIL import Image, ImageSequence
@@ -424,8 +402,8 @@ def load_asset(pose):
         if img is not None:
             frames, durations = [to_bgra(img)], [100]
     if not frames:
-        print(f"  {pose:16s} could not read {os.path.basename(path)} -> placeholder")
-        return placeholder(pose)
+        print(f"  {pose:16s} could not read {os.path.basename(path)}")
+        raise FileNotFoundError(f"Missing or unreadable reaction asset: {pose}")
     print(f"  {pose:16s} {os.path.basename(path)}  ({len(frames)} frame{'s' if len(frames) > 1 else ''})")
     return Asset(frames, durations)
 
@@ -568,6 +546,21 @@ def dist(a, b):
     return float(np.hypot(a[0] - b[0], a[1] - b[1]))
 
 
+def upward_gaze(points, face_width):
+    """Estimate upward iris movement relative to each eye's lids."""
+    if len(points) < 478 or face_width <= 0:
+        return 0.0
+    scores = []
+    for top, bottom, iris in ((159, 145, 468), (386, 374, 473)):
+        axis = points[bottom] - points[top]
+        length = float(np.linalg.norm(axis))
+        if length < face_width * 0.035:
+            return 0.0
+        position = float(np.dot(points[iris] - points[top], axis) / (length * length))
+        scores.append(float(np.clip((0.5 - position) * 2, 0, 1)))
+    return min(scores)
+
+
 class Face:
     def __init__(self, lms, blendshapes, W, H):
         p = np.array([[l.x * W, l.y * H] for l in lms], np.float32)
@@ -576,6 +569,7 @@ class Face:
         x1, y1 = p.max(0)
         self.box = (int(x0), int(y0), int(x1), int(y1))
         self.w, self.h = float(x1 - x0), float(y1 - y0)
+        self.look_up = upward_gaze(p, self.w)
         self.center = ((x0 + x1) / 2, (y0 + y1) / 2)
         self.nose, self.chin, self.top = p[1], p[152], p[10]
         self.mouth = (p[13] + p[14]) / 2
@@ -869,6 +863,11 @@ def measure(face, base):
         "eyes_wide": pair("eyeWide"),
         "brow_up": face.b("browInnerUp"),
         "wink": abs(face.b("eyeBlinkLeft") - face.b("eyeBlinkRight")),
+        "blink_left": face.b("eyeBlinkLeft"), "blink_right": face.b("eyeBlinkRight"),
+        "smile_left": face.b("mouthSmileLeft"), "smile_right": face.b("mouthSmileRight"),
+        "frown": pair("mouthFrown"), "cheek_puff": face.b("cheekPuff"),
+        "mouth_side": max(face.b("mouthLeft"), face.b("mouthRight")),
+        "look_up": getattr(face, "look_up", 0.0),
     }
     cap = lambda v: min(v, Z_CAP)
     m["z_disgust"] = 2 * cap(m["z_sneer"]) + cap(m["z_brow"]) + cap(m["z_frown"]) + cap(m["z_lip"])
@@ -936,21 +935,35 @@ def decide(face, hands, body, tongue, gesture, m):
         if h.open and h.palm[1] < face.nose[1] and abs(h.palm[0] - face.nose[0]) > 0.8 * fw:
             return "hand_up", d
 
-    # Additional direct expression cues work without personal calibration.
-    if m.get("eyes_wide", 0.0) > 0.30 and m.get("jaw", 0.0) > 0.18:
-        return "shocked", d
-    if m.get("mouthSmile", m.get("smile", 0.0)) > 0.68:
+    # Combine independent cues before falling back to broad expression matches.
+    jaw, smile = m.get("jaw", 0.0), m.get("smile", 0.0)
+    left, right = m.get("smile_left", smile), m.get("smile_right", smile)
+    if m.get("cheek_puff", 0.0) > 0.48 and jaw < 0.22:
+        return "cheek_puff", d
+    if m.get("mouth_side", 0.0) > 0.55 and jaw > 0.18:
+        return "silly", d
+    if m.get("look_up", 0.0) > 0.60 and jaw < 0.20:
+        return "eye_roll", d
+    if jaw > 0.55 and smile < 0.25 and m.get("eyes_wide", 0.0) < 0.20:
+        return "yawn", d
+    if abs(left - right) > 0.35 and max(left, right) > 0.45 and jaw < 0.20:
+        return "smirk", d
+    if m.get("pucker", 0.0) > 0.28 and m.get("frown", 0.0) > 0.30 and jaw < 0.20:
+        return "pout", d
+    if (m.get("wink", 0.0) > 0.48
+            and min(m.get("blink_left", 0.0), m.get("blink_right", 0.0)) < 0.30
+            and max(m.get("blink_left", 0.0), m.get("blink_right", 0.0)) > 0.55):
+        return "wink", d
+    if smile > 0.78 and jaw < 0.18:
+        return "grin", d
+    if smile > 0.68 or (smile > 0.52 and jaw > 0.20):
         return "laughing", d
     if m.get("brow_up", 0.0) > 0.48 and m.get("z_frown", 0.0) > 1.0:
         return "crying", d
     if m.get("brow_up", 0.0) > 0.42 and m.get("eyes_wide", 0.0) > 0.22:
         return "confused", d
-    if m.get("wink", 0.0) > 0.38:
-        return "wink", d
     if m.get("pucker", 0.0) > 0.38:
         return "flirty", d
-    if m.get("smile", 0.0) > 0.52:
-        return "dance", d
     if m.get("z_brow", 0.0) > 3.2 and m.get("jaw", 0.0) < 0.18:
         return "angry", d
     if tongue > T["tongue"]:
@@ -1216,7 +1229,7 @@ def main():
 
                 state = person_state.setdefault(person_id, {
                     "motion": Motion(), "shown": None, "hold_until": 0.0,
-                    "arm": {pose: 0 for pose in POSES}, "shown_since": now,
+                    "gate": ReactionGate(), "shown_since": now,
                     "center": face.center,
                 })
                 state["center"] = face.center
@@ -1244,11 +1257,7 @@ def main():
                 else:
                     raw, dbg = decide(face, hands, body, tongue, gesture, m)
 
-                fired = None
-                for pose in POSES:
-                    state["arm"][pose] = state["arm"][pose] + 1 if raw == pose else 0
-                    if raw == pose and state["arm"][pose] >= ARM.get(pose, 2):
-                        fired = pose
+                fired = state["gate"].update(raw, now)
                 if forced and now < forced_until:
                     fired = forced
                 if fired:

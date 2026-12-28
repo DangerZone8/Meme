@@ -42,3 +42,7 @@ The Windows CI build bundles the MediaPipe model files into the executable. For 
 ## Desktop shell
 
 See [desktop/README.md](desktop/README.md) for Electron development and packaging details.
+
+## Reaction artwork
+
+ScreenFilter includes 33 reaction types. Photo credits and licenses are listed in [assets/REACTION-CREDITS.md](assets/REACTION-CREDITS.md).
