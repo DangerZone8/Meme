@@ -97,3 +97,16 @@ The expression worker samples up to about 12 times per second. The render
 loop uses time-based cue smoothing and short confirmation windows. These
 settings are intended to improve responsiveness. Accuracy and latency on
 real calls depend on the webcam, lighting and hardware.
+
+### Stable reaction display
+
+The engine confirms expressions over time and holds the last confirmed
+overlay through brief tracking dropouts. Yawns require a sustained wide
+mouth opening. The finger-at-mouth reaction requires a nearby index finger
+and a small smile or pucker. Original nose reactions are available again.
+Animated artwork is resized and cached within a memory budget.
+
+Automated regression tests cover the yawn/finger conflict, alternating
+labels, track loss, stale gesture results, artwork mappings and animation
+caching. Real webcam accuracy still depends on lighting, camera position
+and the person using it.

@@ -87,7 +87,7 @@ Images are cropped and resized for ScreenFilter. Each image retains its listed l
 - Changes: face crop and resize.
 
 
-## photo_yawn.jpg
+## variant_yawn_dog.jpg
 - Title: File:Berger Americain Baillant.jpg
 - Author: JeanBillyAbdoul
 - Source: https://commons.wikimedia.org/wiki/File:Berger_Americain_Baillant.jpg
@@ -212,4 +212,11 @@ Images are cropped and resized for ScreenFilter. Each image retains its listed l
 - Author: Neeta Lind
 - Source: https://commons.wikimedia.org/wiki/File:Man_smiling.jpg
 - License: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)
+- Changes: face crop and resize.
+
+## photo_yawn.jpg
+- Title: Yawning Image.jpg
+- Author: Thamizhpparithi Maari
+- Source: https://commons.wikimedia.org/wiki/File:Yawning_Image.jpg
+- License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
 - Changes: face crop and resize.

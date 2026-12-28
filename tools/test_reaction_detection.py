@@ -6,7 +6,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from its_giving_v2 import Baseline, CueSmoother, PersonalBaseline, POSES, ReactionGate, decide, load_asset, upward_gaze
+from its_giving_v2 import (Baseline, CueSmoother, PersonalBaseline, POSES, ReactionGate,
+                           OverlayLatch, VariantSelector, assign_track_ids, decide, find_asset_file,
+                           load_asset, upward_gaze)
 
 
 class ReactionDetectionTests(unittest.TestCase):
@@ -20,7 +22,7 @@ class ReactionDetectionTests(unittest.TestCase):
     def test_distinct_expression_cues(self):
         cases = [
             ("smirk", dict(smile_left=0.8, smile_right=0.2)),
-            ("yawn", dict(jaw=0.7, eyes_wide=0.1)),
+            ("yawn", dict(jaw=0.7, eyes_wide=0.1, mouth_ratio=0.8)),
             ("pout", dict(pucker=0.5, frown=0.5)),
             ("eye_roll", dict(look_up=0.8)),
             ("cheek_puff", dict(cheek_puff=0.7)),
@@ -54,9 +56,78 @@ class ReactionDetectionTests(unittest.TestCase):
         gate = ReactionGate()
         self.assertIsNone(gate.update("shocked", 1.0, 0.9))
         self.assertIsNone(gate.update("shocked", 1.03, 0.9))
-        self.assertEqual(gate.update("shocked", 1.05, 0.9), "shocked")
-        self.assertIsNone(gate.update("angry", 1.06, 0.9))
-        self.assertIsNone(gate.update(None, 1.08))
+        self.assertIsNone(gate.update("shocked", 1.05, 0.9))
+        self.assertEqual(gate.update("shocked", 1.13, 0.9), "shocked")
+        self.assertIsNone(gate.update("angry", 1.14, 0.9))
+        self.assertIsNone(gate.update(None, 1.16))
+
+    def test_yawn_wins_over_finger_near_mouth_and_surprise(self):
+        hand = SimpleNamespace(thumb=(150, 150), index=(100, 125), palm=(145, 140),
+                               pointing=True, open=False)
+        cues = dict(self.neutral, jaw=0.75, mouth_ratio=0.85, eyes_wide=0.4)
+        self.assertEqual(decide(self.face, [hand], None, 0, 0, cues)[0], "yawn")
+
+    def test_yawn_sequence_needs_sustained_evidence(self):
+        gate, latch = ReactionGate(), OverlayLatch()
+        shown = []
+        for t, raw in [(1, "yawn"), (1.1, None), (1.2, "yawn"), (1.4, "yawn"),
+                       (1.6, "yawn"), (1.7, "yawn"), (1.8, None), (1.9, "yawn")]:
+            shown.append(latch.update(raw, gate.update(raw, t), t))
+        self.assertEqual(shown[:5], [None] * 5)
+        self.assertEqual(shown[5:], ["yawn"] * 3)
+
+    def test_alternating_labels_do_not_flash(self):
+        gate, latch = ReactionGate(), OverlayLatch()
+        for i in range(30):
+            raw = "flirty" if i % 2 else "yawn"
+            now = 1 + i / 30
+            self.assertIsNone(latch.update(raw, gate.update(raw, now), now))
+
+    def test_previous_reactions_keep_their_original_art(self):
+        original = ("time_out", "heart", "cover_nose", "crashing_out", "dance",
+                    "nose_closed", "flirty", "hand_up", "tongue_out", "open_mouth",
+                    "disgusted", "talking_to_wall", "suspicious", "spin")
+        for pose in original:
+            with self.subTest(pose=pose):
+                self.assertIn(pose, POSES)
+                self.assertTrue(Path(find_asset_file(pose)).is_file())
+
+    def test_flirty_requires_a_finger_and_a_small_mouth_expression(self):
+        hand = SimpleNamespace(thumb=(150, 150), index=(100, 125), palm=(145, 140),
+                               pointing=True, open=False)
+        self.assertIsNone(decide(self.face, [], None, 0, 0, dict(self.neutral, pucker=0.6))[0])
+        self.assertEqual(decide(self.face, [hand], None, 0, 0, dict(self.neutral, smile=0.6, jaw=0.2))[0], "flirty")
+        self.assertNotEqual(decide(self.face, [hand], None, 0, 0, dict(self.neutral, jaw=0.6))[0], "flirty")
+
+    def test_latch_bridges_dropouts_and_rejects_rapid_switches(self):
+        latch = OverlayLatch()
+        self.assertEqual(latch.update("yawn", "yawn", 1.0), "yawn")
+        self.assertEqual(latch.update(None, None, 1.08), "yawn")
+        self.assertEqual(latch.update("flirty", "flirty", 1.2), "yawn")
+        self.assertEqual(latch.update("yawn", None, 1.3), "yawn")
+        self.assertEqual(latch.update("flirty", "flirty", 1.4), "flirty")
+        self.assertIsNone(latch.update(None, None, 1.86))
+
+    def test_unconfirmed_noise_cannot_keep_an_old_overlay_alive(self):
+        latch = OverlayLatch()
+        latch.update("yawn", "yawn", 1.0)
+        latch.update("yawn", None, 1.3)
+        self.assertIsNone(latch.update("yawn", None, 1.5))
+
+    def test_variants_stay_fixed_until_a_distinct_episode(self):
+        selector = VariantSelector()
+        self.assertEqual(selector.select("yawn", ["original", "alternate"], 1), "original")
+        selector.touch("yawn", 4)
+        self.assertEqual(selector.select("yawn", ["original", "alternate"], 4.5), "original")
+        self.assertEqual(selector.select("yawn", ["original", "alternate"], 8), "alternate")
+
+    def test_track_survives_short_dropout_and_expires_after_long_gap(self):
+        state = {7: {"center": (100, 100), "last_seen": 1.0}}
+        self.assertEqual(assign_track_ids([], state, 8, 1.1)[0], [])
+        face = SimpleNamespace(center=(105, 100), w=80)
+        self.assertEqual(assign_track_ids([face], state, 8, 1.2)[0], [7])
+        self.assertEqual(assign_track_ids([face], state, 8, 1.7)[0], [8])
+        self.assertNotIn(7, state)
 
     def test_smoothing_follows_changes_and_resets_after_gap(self):
         smoother = CueSmoother()

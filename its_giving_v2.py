@@ -12,6 +12,7 @@ Seven seconds of calibration; see README.md.
 Keys:  q quit   d toggle HUD   c recalibrate   1-9 0 - = [ ] force-show a pose
 """
 import argparse
+from collections import OrderedDict
 import functools
 import json
 import os
@@ -29,7 +30,7 @@ from expression_tracker import ExpressionTracker, fuse_expression, reaction_conf
 from mediapipe.tasks import python as mp_tasks
 from mediapipe.tasks.python import vision
 
-POSES = ["time_out", "heart", "crashing_out", "dance", "flirty", "hand_up",
+POSES = ["time_out", "heart", "cover_nose", "crashing_out", "dance", "nose_closed", "flirty", "hand_up",
          "tongue_out", "open_mouth", "disgusted", "talking_to_wall", "suspicious", "spin",
          "shocked", "laughing", "crying", "confused", "facepalm", "clapping", "head_nod",
          "head_shake", "shrug", "arms_up", "angry", "wink",
@@ -37,7 +38,7 @@ POSES = ["time_out", "heart", "crashing_out", "dance", "flirty", "hand_up",
 TEST_KEYS = "1234567890-=[]"
 
 FACE_SCALE = 2.0
-HOLD_SECONDS = 0.18
+HOLD_SECONDS = 0.45
 # Trigger on the first confident frame. Assets are preloaded at startup, so
 # reaction changes never wait for disk access.
 # Expression matches can react on the first frame. Spatial hand/body gestures
@@ -45,8 +46,10 @@ HOLD_SECONDS = 0.18
 # accidental triggers from landmark jitter.
 REACTION_DELAY = {
     "clapping": 0.0, "head_nod": 0.0, "head_shake": 0.0, "shrug": 0.0,
-    "open_mouth": 0.16, "yawn": 0.55, "eye_roll": 0.18, "wink": 0.12,
-    "cheek_puff": 0.14, "spin": 0.20,
+    "open_mouth": 0.24, "yawn": 0.42, "eye_roll": 0.22, "wink": 0.18,
+    "cheek_puff": 0.20, "spin": 0.20, "flirty": 0.25,
+    "cover_nose": 0.16, "nose_closed": 0.16, "hand_up": 0.14,
+    "heart": 0.14, "time_out": 0.14,
 }
 
 
@@ -60,12 +63,47 @@ class ReactionGate:
     def update(self, raw, now, confidence=0.0):
         if raw != self.candidate:
             self.candidate, self.since = raw, now
-        delay = REACTION_DELAY.get(raw, 0.075)
+        delay = REACTION_DELAY.get(raw, 0.16)
         if raw not in REACTION_DELAY and confidence >= 0.75:
-            delay = 0.045
+            delay = 0.12
         if raw and now - self.since >= delay:
             return raw
         return None
+
+
+class OverlayLatch:
+    """Hold a confirmed reaction through short cue dropouts and switches."""
+    def __init__(self):
+        self.shown = None
+        self.since = self.last_seen = 0.0
+
+    def update(self, raw, confirmed, now):
+        if self.shown and confirmed == self.shown:
+            self.last_seen = now
+        if confirmed and confirmed != self.shown:
+            if not self.shown or now - self.since >= 0.35:
+                self.shown = confirmed
+                self.since = self.last_seen = now
+        if self.shown and now - self.last_seen >= HOLD_SECONDS:
+            self.shown = None
+        return self.shown
+
+
+class VariantSelector:
+    """Keep artwork fixed during an episode, including short dropouts."""
+    def __init__(self):
+        self.index = {}
+        self.last_seen = {}
+
+    def select(self, pose, choices, now):
+        index = self.index.get(pose, 0)
+        if pose not in self.last_seen or now - self.last_seen[pose] > 3.0:
+            self.index[pose] = index + 1
+        self.last_seen[pose] = now
+        return choices[(self.index.get(pose, 1) - 1) % len(choices)]
+
+    def touch(self, pose, now):
+        self.last_seen[pose] = now
 
 
 class CueSmoother:
@@ -426,7 +464,8 @@ class Asset:
         self.total = int(self.cum[-1])
         h, w = frames[0].shape[:2]
         self.aspect = w / h
-        self._cache = {}
+        self._cache = OrderedDict()
+        self._cache_bytes = 0
 
     def frame_at(self, ms):
         if len(self.frames) == 1:
@@ -435,12 +474,19 @@ class Asset:
 
     def scaled(self, idx, height):
         key = (idx, height)
-        if key not in self._cache:
-            if len(self._cache) > 64:
-                self._cache.clear()
-            w = max(1, int(round(height * self.aspect)))
-            self._cache[key] = cv2.resize(self.frames[idx], (w, height), interpolation=cv2.INTER_AREA)
-        return self._cache[key]
+        if key in self._cache:
+            self._cache.move_to_end(key)
+            return self._cache[key]
+        w = max(1, int(round(height * self.aspect)))
+        image = cv2.resize(self.frames[idx], (w, height), interpolation=cv2.INTER_AREA)
+        budget = 96 * 1024 * 1024
+        while self._cache and self._cache_bytes + image.nbytes > budget:
+            _, old = self._cache.popitem(last=False)
+            self._cache_bytes -= old.nbytes
+        if image.nbytes <= budget:
+            self._cache[key] = image
+            self._cache_bytes += image.nbytes
+        return image
 
 
 def to_bgra(img):
@@ -473,7 +519,13 @@ def load_asset(pose):
         from PIL import Image, ImageSequence
         with Image.open(path) as im:
             for f in ImageSequence.Iterator(im):
-                frames.append(cv2.cvtColor(np.array(f.convert("RGBA")), cv2.COLOR_RGBA2BGRA))
+                image = cv2.cvtColor(np.array(f.convert("RGBA")), cv2.COLOR_RGBA2BGRA)
+                h, w = image.shape[:2]
+                if max(h, w) > 384:
+                    scale = 384 / max(h, w)
+                    image = cv2.resize(image, (max(1, round(w * scale)), max(1, round(h * scale))),
+                                       interpolation=cv2.INTER_AREA)
+                frames.append(image)
                 durations.append(max(20, int(f.info.get("duration", 100))))
     else:
         img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
@@ -651,6 +703,7 @@ class Face:
         self.center = ((x0 + x1) / 2, (y0 + y1) / 2)
         self.nose, self.chin, self.top = p[1], p[152], p[10]
         self.mouth = (p[13] + p[14]) / 2
+        self.mouth_ratio = dist(p[13], p[14]) / max(dist(p[78], p[308]), 1.0)
         self.eye_y = float((p[33][1] + p[263][1]) / 2)
         # Roll follows the eye line so the replacement stays aligned as the head tilts.
         self.roll = float(np.degrees(np.arctan2(p[263][1] - p[33][1], p[263][0] - p[33][0])))
@@ -706,15 +759,15 @@ class GestureTracker:
 
     def submit(self, image, timestamp):
         with self.condition:
-            self.latest = (image, timestamp)
+            self.latest = (image, timestamp, time.monotonic())
             self.sequence += 1
             self.condition.notify()
 
     def results(self):
         with self.condition:
             now = time.monotonic()
-            return (self.hands if now - self.hand_time < 0.5 else [],
-                    self.bodies if now - self.pose_time < 0.5 else [])
+            return (self.hands if now - self.hand_time < 0.22 else [],
+                    self.bodies if now - self.pose_time < 0.35 else [])
 
     def _run(self):
         seen = 0
@@ -726,19 +779,19 @@ class GestureTracker:
                     if self.closed:
                         return
                     seen = self.sequence
-                    image, timestamp = self.latest
+                    image, timestamp, captured = self.latest
                 now = time.monotonic()
                 if now >= next_hand:
                     result = self.hand_detector.detect_for_video(image, timestamp)
                     hands = [Hand(points, self.width, self.height) for points in result.hand_landmarks]
                     with self.condition:
-                        self.hands, self.hand_time = hands, time.monotonic()
+                        self.hands, self.hand_time = hands, captured
                     next_hand = time.monotonic() + 0.08
                 if now >= next_pose:
                     result = self.pose_detector.detect_for_video(image, timestamp)
                     bodies = [Body(points, self.width, self.height) for points in result.pose_landmarks]
                     with self.condition:
-                        self.bodies, self.pose_time = bodies, time.monotonic()
+                        self.bodies, self.pose_time = bodies, captured
                     next_pose = time.monotonic() + 0.15
         except Exception as error:
             print(f"Gesture tracking stopped: {error}")
@@ -791,23 +844,30 @@ class VirtualCameraPublisher:
         self.thread.join()
 
 
-def assign_track_ids(faces, person_state, next_id):
-    """Match faces to prior-frame centers so reactions stay with people as they move."""
-    available = set(person_state)
+def assign_track_ids(faces, person_state, next_id, now=None):
+    """Keep tracks through brief detector dropouts and match each face once."""
+    now = time.monotonic() if now is None else now
+    for key in list(person_state):
+        if now - person_state[key].get("last_seen", now) > 0.65:
+            del person_state[key]
+    pairs = []
+    for i, face in enumerate(faces):
+        for key, state in person_state.items():
+            distance = dist(face.center, state["center"])
+            if distance <= max(face.w * 1.25, 55):
+                pairs.append((distance / max(face.w, 1), i, key))
+    matches, used = {}, set()
+    for _, i, key in sorted(pairs):
+        if i not in matches and key not in used:
+            matches[i] = key
+            used.add(key)
     ids = []
-    for face in faces:
-        match = None
-        if available:
-            candidate = min(available, key=lambda key: dist(face.center, person_state[key]["center"]))
-            if dist(face.center, person_state[candidate]["center"]) <= max(face.w * 1.8, 100):
-                match = candidate
-                available.remove(candidate)
-        if match is None:
-            match = next_id
+    for i in range(len(faces)):
+        if i in matches:
+            ids.append(matches[i])
+        else:
+            ids.append(next_id)
             next_id += 1
-        ids.append(match)
-    for stale_id in available:
-        del person_state[stale_id]
     return ids, next_id
 
 
@@ -947,6 +1007,7 @@ def measure(face, base):
         "brow_imbalance": abs(face.b("browDownLeft") - face.b("browDownRight")),
         "mouth_side": max(face.b("mouthLeft"), face.b("mouthRight")),
         "look_up": getattr(face, "look_up", 0.0),
+        "mouth_ratio": getattr(face, "mouth_ratio", 0.0),
     }
     cap = lambda v: min(v, Z_CAP)
     m["z_disgust"] = 2 * cap(m["z_sneer"]) + cap(m["z_brow"]) + cap(m["z_frown"]) + cap(m["z_lip"])
@@ -978,6 +1039,13 @@ def decide(face, hands, body, tongue, gesture, m):
     near = lambda a, b, k: dist(a, b) < k * fw
     elbows_up = bool(body and body.elbows_up)
     d.update(m, gesture=gesture, tongue=tongue, elbows_up=elbows_up)
+    jaw, smile = m.get("jaw", 0.0), m.get("smile", 0.0)
+    # A sustained, wide opening takes priority over nearby fingers and
+    # surprise. The gate below requires it to persist before showing art.
+    ratio = m.get("mouth_ratio", 0.0)
+    if (jaw > 0.52 and smile < 0.30 and m.get("brow_up", 0.0) < 0.55
+            and (ratio >= 0.72 or (ratio >= 0.50 and m.get("eyes_wide", 0.0) < 0.22))):
+        return "yawn", d
     # Shock is the direct first-frame match; reserve crashing_out for the
     # stronger two-hands-on-head gesture below.
     if (m.get("eyes_wide", 0.0) > 0.30 and m.get("jaw", 0.0) > 0.18
@@ -994,6 +1062,9 @@ def decide(face, hands, body, tongue, gesture, m):
         if near(a.index, b.index, 0.3) and near(a.thumb, b.thumb, 0.3) \
                 and (a.index[1] + b.index[1]) < (a.thumb[1] + b.thumb[1]):
             return "heart", d
+        if (a.open and b.open and near(a.palm, face.mouth, 0.55)
+                and near(b.palm, face.mouth, 0.55) and not near(a.palm, b.palm, 0.15)):
+            return "cover_nose", d
         on_head = lambda h: (h.palm[1] < face.eye_y and abs(h.palm[0] - face.nose[0]) < 1.1 * fw
                              and h.palm[1] > face.top[1] - 0.8 * face.h)
         if on_head(a) and on_head(b) and screaming:
@@ -1007,8 +1078,9 @@ def decide(face, hands, body, tongue, gesture, m):
 
     for h in hands:
         if near(h.thumb, face.nose, 0.35) and near(h.index, face.nose, 0.35) and near(h.thumb, h.index, 0.3):
-            continue
-        if near(h.index, face.mouth, 0.22) and not near(h.palm, face.mouth, 0.3):
+            return "nose_closed", d
+        if (h.pointing and jaw < 0.32 and (smile > 0.35 or m.get("pucker", 0.0) > 0.45)
+                and near(h.index, face.mouth, 0.18) and not near(h.palm, face.mouth, 0.35)):
             return "flirty", d
         if h.open and h.palm[1] < face.nose[1] and abs(h.palm[0] - face.nose[0]) > 0.8 * fw:
             return "hand_up", d
@@ -1024,7 +1096,6 @@ def decide(face, hands, body, tongue, gesture, m):
             and m.get("jaw", 0.0) < 0.20):
         return "annoyed", d
     # Combine independent cues before falling back to broad expression matches.
-    jaw, smile = m.get("jaw", 0.0), m.get("smile", 0.0)
     left, right = m.get("smile_left", smile), m.get("smile_right", smile)
     if m.get("cheek_puff", 0.0) > 0.48 and jaw < 0.22:
         return "cheek_puff", d
@@ -1032,8 +1103,6 @@ def decide(face, hands, body, tongue, gesture, m):
         return "silly", d
     if m.get("look_up", 0.0) > 0.60 and jaw < 0.20:
         return "eye_roll", d
-    if jaw > 0.55 and smile < 0.25 and m.get("eyes_wide", 0.0) < 0.20:
-        return "yawn", d
     if abs(left - right) > 0.35 and max(left, right) > 0.45 and jaw < 0.20:
         return "smirk", d
     if m.get("pucker", 0.0) > 0.28 and m.get("frown", 0.0) > 0.30 and jaw < 0.20:
@@ -1050,8 +1119,6 @@ def decide(face, hands, body, tongue, gesture, m):
         return "crying", d
     if m.get("brow_up", 0.0) > 0.42 and m.get("eyes_wide", 0.0) > 0.22:
         return "confused", d
-    if m.get("pucker", 0.0) > 0.38:
-        return "flirty", d
     if m.get("z_brow", 0.0) > 3.2 and m.get("jaw", 0.0) < 0.18:
         return "angry", d
     if tongue > T["tongue"]:
@@ -1249,7 +1316,6 @@ def main():
                     image = cv2.imread(os.path.join(HERE, "assets", name), cv2.IMREAD_UNCHANGED)
                     if image is not None:
                         variants.setdefault(pose, []).append(Asset([to_bgra(image)], [100]))
-    variant_index = {}
 
     vcam = None
     if not args.no_vcam:
@@ -1325,7 +1391,7 @@ def main():
             else:
                 all_hands, all_bodies = [], []
             now = time.monotonic()
-            face_ids, next_person_id = assign_track_ids(faces, person_state, next_person_id)
+            face_ids, next_person_id = assign_track_ids(faces, person_state, next_person_id, now)
             people = associate_people(faces, all_hands, all_bodies)
             if expressions:
                 expressions.submit(frame, face_ids, faces)
@@ -1339,11 +1405,19 @@ def main():
                 if state is None:
                     state = person_state[person_id] = {
                         "motion": Motion(), "shown": None, "hold_until": 0.0,
-                        "gate": ReactionGate(), "smoother": CueSmoother(),
+                        "gate": ReactionGate(), "latch": OverlayLatch(), "variants": VariantSelector(),
+                        "smoother": CueSmoother(),
                         "personal_base": PersonalBaseline(base), "shown_since": now,
                         "center": face.center,
                     }
-                state["center"] = face.center
+                gap = now - state.get("last_seen", now)
+                if gap > 0.2:
+                    state["gate"] = ReactionGate()
+                    state["smoother"] = CueSmoother()
+                if gap > HOLD_SECONDS:
+                    state["latch"] = OverlayLatch()
+                    state["shown"] = None
+                state["center"], state["last_seen"] = face.center, now
                 m = state["smoother"].update(measure(face, state["personal_base"]), now)
                 tongue = tongue_score(frame, face, hands, over("tongue_jaw", m, "z_jaw", "jaw"))
                 gesture = state["motion"].update(hands, face, body, now)
@@ -1373,34 +1447,45 @@ def main():
                 if raw not in assets:
                     raw = None
                 state["personal_base"].observe(face, expression_scores.get(person_id), raw, now)
-                fired = state["gate"].update(raw, now, reaction_confidence(raw, expression_scores.get(person_id)))
+                confirmed = state["gate"].update(raw, now, reaction_confidence(raw, expression_scores.get(person_id)))
                 if forced and now < forced_until:
-                    fired = forced
-                if fired:
-                    if fired != state["shown"]:
-                        state["shown_since"] = now
+                    raw = confirmed = forced
+                fired = state["latch"].update(raw, confirmed, now)
+                if fired != state["shown"]:
+                    state["shown_since"] = now
+                    if fired:
                         choices = [assets[fired]] + variants.get(fired, [])
-                        index = variant_index.get(fired, 0)
-                        state["active_asset"] = choices[index % len(choices)]
-                        variant_index[fired] = index + 1
-                    state["shown"], state["hold_until"] = fired, now + HOLD_SECONDS
-                elif now < state.get("hold_until", 0.0):
-                    pass
-                else:
-                    state["shown"] = None
+                        state["active_asset"] = state["variants"].select(fired, choices, now)
+                    state["shown"] = fired
+                if not fired:
                     state.pop("render_geometry", None)
                     state.pop("render_time", None)
 
                 if state["shown"]:
+                    state["variants"].touch(state["shown"], now)
                     asset = state.get("active_asset", assets[state["shown"]])
                     idx = asset.frame_at(int((now - state["shown_since"]) * 1000))
                     # Quantization avoids resizing again for every landmark jitter.
                     sprite = asset.scaled(idx, max(16, round(face.h * 1.30 / 16) * 16))
                     render_face = smooth_face_geometry(face, state, now)
+                    state["last_geometry"] = render_face
                     replace_face(frame, sprite, render_face, scale=1.24)
                 shown_items.append((person_id, state["shown"], raw, dbg, face, hands, body))
 
-            # Faces disappearing from view should not leave stale state behind.
+            # Bridge a brief landmark dropout without painting over another face.
+            for missing_id, state in person_state.items():
+                if missing_id in face_ids or not state.get("shown"):
+                    continue
+                geometry = state.get("last_geometry")
+                if not geometry or now - state.get("last_seen", 0) > 0.10:
+                    continue
+                if any(dist(geometry.center, f.center) < max(geometry.w * 0.8, 50) for f in faces):
+                    continue
+                asset = state["active_asset"]
+                idx = asset.frame_at(int((now - state["shown_since"]) * 1000))
+                sprite = asset.scaled(idx, max(16, round(geometry.h * 1.30 / 16) * 16))
+                replace_face(frame, sprite, geometry, scale=1.24)
+
             if show_hud:
                 preview = frame.copy()
                 face_count = len(shown_items)

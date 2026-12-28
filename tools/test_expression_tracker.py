@@ -1,4 +1,5 @@
 import os
+import json
 import threading
 import time
 import unittest
@@ -70,8 +71,24 @@ class ExpressionTests(unittest.TestCase):
 
     def test_every_reaction_has_art(self):
         self.assertTrue(all(find_asset_file(pose) for pose in POSES))
-        self.assertNotIn("cover_nose", POSES)
-        self.assertNotIn("nose_closed", POSES)
+        self.assertIn("cover_nose", POSES)
+        self.assertIn("nose_closed", POSES)
+
+    def test_variant_manifest_references_real_unique_art(self):
+        assets = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets")
+        with open(os.path.join(assets, "variants.json"), encoding="utf8") as stream:
+            variants = json.load(stream)
+        files = []
+        for pose, names in variants.items():
+            self.assertIn(pose, POSES)
+            for name in names:
+                self.assertTrue(os.path.isfile(os.path.join(assets, name)))
+                files.append(name)
+        self.assertEqual(len(files), len(set(files)))
+
+    def test_model_cannot_replace_a_yawn_with_flirty_or_surprise(self):
+        self.assertEqual(fuse_expression("yawn", dict(jaw=0.8, eyes_wide=0.5),
+                                         dict(surprise=0.95, neutral=0.05)), "yawn")
 
 
 if __name__ == "__main__":

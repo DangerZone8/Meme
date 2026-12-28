@@ -192,7 +192,7 @@ class FaceReplacementTests(unittest.TestCase):
         smile = dict(baseline_measurements, smile=0.7)
         pucker = dict(baseline_measurements, pucker=0.6)
         self.assertEqual(decide(face, [], None, 0.0, 0.0, smile)[0], "laughing")
-        self.assertEqual(decide(face, [], None, 0.0, 0.0, pucker)[0], "flirty")
+        self.assertIsNone(decide(face, [], None, 0.0, 0.0, pucker)[0])
 
     def test_expression_selected_meme_is_applied_as_full_face_replacement(self):
         original = np.full((240, 320, 3), (15, 25, 35), dtype=np.uint8)
