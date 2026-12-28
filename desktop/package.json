@@ -18,6 +18,7 @@
     "asar": true,
     "files": [
       "main.cjs",
+      "obs-setup.cjs",
       "preload.cjs",
       "index.html",
       "renderer.js",
@@ -27,10 +28,6 @@
       {
         "from": "resources/ItsGiving.exe",
         "to": "ItsGiving.exe"
-      },
-      {
-        "from": "resources/obs",
-        "to": "obs"
       }
     ],
     "win": {

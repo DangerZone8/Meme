@@ -1,4 +1,6 @@
 const $ = id => document.getElementById(id);
+let setupPending = false;
+let cameraBusy = false;
 const log = line => {
   const box = $("logs");
   box.textContent = (box.textContent + "\n" + line).slice(-18000);
@@ -6,13 +8,14 @@ const log = line => {
 };
 function state(value) {
   const busy = ["starting", "live", "stopping"].includes(value.phase);
+  cameraBusy = busy;
   const labels = { stopped: "Stopped", starting: "Starting", live: "Running", stopping: "Stopping", error: "Needs attention" };
   $("status").textContent = labels[value.phase] || "Stopped";
   $("status").classList.toggle("running", value.phase === "live");
-  $("start").disabled = busy;
+  $("start").disabled = busy || setupPending;
   $("stop").disabled = !busy || value.phase === "stopping";
   $("call-output").disabled = busy;
-  $("install-obs").disabled = busy;
+  $("install-obs").disabled = busy || setupPending;
   $("camera").disabled = busy;
   $("size").disabled = busy;
   const status = $("output-status");
@@ -44,12 +47,24 @@ $("stop").addEventListener("click", async () => {
 });
 $("obs").addEventListener("click", () => window.itsGiving.obsHelp());
 $("install-obs").addEventListener("click", async () => {
+  if (setupPending) return;
+  setupPending = true;
+  $("install-obs").disabled = true;
+  $("start").disabled = true;
   try {
     const result = await window.itsGiving.installObs();
     $("output-status").textContent = result.message;
     $("output-status").classList.toggle("error", !result.ok);
     log(result.message);
   } catch (error) { log("OBS setup: " + error.message); }
+  finally {
+    setupPending = false;
+    $("install-obs").disabled = cameraBusy;
+    $("start").disabled = cameraBusy;
+  }
+});
+window.itsGiving.onObsProgress(percent => {
+  if (percent !== null) $("output-status").textContent = "Downloading OBS Studio… " + percent + "%";
 });
 window.itsGiving.onState(state);
 window.itsGiving.onLog(log);

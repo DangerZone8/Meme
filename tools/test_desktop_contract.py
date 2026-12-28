@@ -39,7 +39,8 @@ class RepositoryContractTests(unittest.TestCase):
             {"from": "resources/ItsGiving.exe", "to": "ItsGiving.exe"},
             build["extraResources"],
         )
-        self.assertIn({"from": "resources/obs", "to": "obs"}, build["extraResources"])
+        self.assertIn("obs-setup.cjs", build["files"])
+        self.assertNotIn({"from": "resources/obs", "to": "obs"}, build["extraResources"])
         self.assertIn("dist:win", self.package["scripts"])
         self.assertIn("assets/**", build["files"])
 

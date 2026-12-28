@@ -16,7 +16,7 @@ The Release exists as the binary-hosting mechanism, but users clicking the websi
 
 ## OBS Virtual Camera
 
-1. In ScreenFilter, click **Install OBS Studio** to run the bundled official installer once. Windows may request administrator approval.
+1. In ScreenFilter, click **Install OBS Studio** to download and run the official installer once. Windows may request administrator approval.
 2. Close OBS before starting It's Giving. The Python engine writes frames directly to the OBS Virtual Camera device through `pyvirtualcam`.
 3. Start the meme camera from the desktop controller.
 4. In Zoom, Google Meet, Teams, or Discord, select **OBS Virtual Camera** as the camera.

@@ -105,9 +105,6 @@ jobs:
           if ((Get-Item "dist/ItsGiving.exe").Length -lt 50000000) { throw "Portable executable is unexpectedly small; dependencies may be missing." }
       - name: Verify portable Python engine (x64, SHA-256, launch)
         run: python tools/verify_portable_app.py dist/ItsGiving.exe --smoke-test
-      - name: Bundle official OBS Studio installer
-        shell: pwsh
-        run: ./scripts/bundle_obs.ps1
       - name: Package Python engine into Electron desktop app
         shell: pwsh
         run: |
@@ -128,7 +125,6 @@ jobs:
           # are both x64; do not mistake the bootstrapper's architecture for the app's.
           python tools/verify_portable_app.py desktop/dist/win-unpacked/ItsGiving.exe
           python tools/verify_portable_app.py desktop/dist/win-unpacked/resources/ItsGiving.exe
-          if (!(Test-Path "desktop/dist/win-unpacked/resources/obs/OBS-Studio-33.0.3-Windows-x64-Installer.exe")) { throw "Bundled OBS installer missing." }
           $sourceHash = (Get-FileHash dist/ItsGiving.exe -Algorithm SHA256).Hash
           $bundledHash = (Get-FileHash desktop/dist/win-unpacked/resources/ItsGiving.exe -Algorithm SHA256).Hash
           if ($sourceHash -ne $bundledHash) { throw "Bundled Python engine does not match the verified source executable." }
