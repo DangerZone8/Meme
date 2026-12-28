@@ -134,3 +134,80 @@ Images are cropped and resized for ScreenFilter. Each image retains its listed l
 - Source: https://commons.wikimedia.org/wiki/File:Serafina_(19361935559).jpg
 - License: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)
 - Changes: face crop and resize.
+
+# Additional reaction variants
+
+## variant_angry_1.jpg
+- Title: File:Angry Protester (42703008841).jpg
+- Author: Kurt Bauschardt from Edmonton, Canada
+- Source: https://commons.wikimedia.org/wiki/File:Angry_Protester_(42703008841).jpg
+- License: CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)
+- Changes: cropped and resized.
+
+
+## variant_angry_3.jpg
+- Title: File:Frustrated woman struggles with a tangled phone cord while sitting comfortably at home.jpg
+- Author: Shixart1985
+- Source: https://commons.wikimedia.org/wiki/File:Frustrated_woman_struggles_with_a_tangled_phone_cord_while_sitting_comfortably_at_home.jpg
+- License: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)
+- Changes: cropped and resized.
+
+## variant_shocked_1.jpg
+- Title: File:Surprise (42495212).jpeg
+- Author: Gigiextremeno
+- Source: https://commons.wikimedia.org/wiki/File:Surprise_(42495212).jpeg
+- License: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0)
+- Changes: cropped and resized.
+
+## variant_shocked_2.jpg
+- Title: File:Fear has big eyes.jpg
+- Author: Robbie Grubbs from Houston
+- Source: https://commons.wikimedia.org/wiki/File:Fear_has_big_eyes.jpg
+- License: CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)
+- Changes: cropped and resized.
+
+
+## variant_smirk_1.jpg
+- Title: File:Aubrey Cottle (Kirtaner).png
+- Author: Aubrey Cottle
+- Source: https://commons.wikimedia.org/wiki/File:Aubrey_Cottle_(Kirtaner).png
+- License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)
+- Changes: cropped and resized.
+
+## variant_pout_1.jpg
+- Title: File:Angry girl.jpg
+- Author: Rolands Lakis
+- Source: https://commons.wikimedia.org/wiki/File:Angry_girl.jpg
+- License: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)
+- Changes: cropped and resized.
+
+
+## variant_yawn_2.jpg
+- Title: File:CatYawn.png
+- Author: TomT333
+- Source: https://commons.wikimedia.org/wiki/File:CatYawn.png
+- License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)
+- Changes: cropped and resized.
+
+# Additional reactions
+
+## photo_annoyed.jpg
+- Title: File:Alessio Cocchi.jpg
+- Author: Cinnich
+- Source: https://commons.wikimedia.org/wiki/File:Alessio_Cocchi.jpg
+- License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)
+- Changes: cropped and resized.
+
+## photo_worried.jpg
+- Title: File:Regret facial expression.jpg
+- Author: Adobe Firefly
+- Source: https://commons.wikimedia.org/wiki/File:Regret_facial_expression.jpg
+- License: Public domain (see source page)
+- Changes: cropped and resized.
+
+## photo_delighted.jpg
+- Title: File:Alyson Hannigan 2004.jpg
+- Author: Richard Gillin from St Albans, UK
+- Source: https://commons.wikimedia.org/wiki/File:Alyson_Hannigan_2004.jpg
+- License: CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)
+- Changes: cropped and resized.

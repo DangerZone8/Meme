@@ -86,11 +86,11 @@
         </div>
       </div>
     </div></section>
-    <div class="ticker"><div class="wrap ticker-row"><b>33 built-in reactions</b><span>●</span><b>Face + gesture detection</b><span>●</span><b>Local Windows processing</b><span>●</span><b>Made for camera calls</b></div></div>
+    <div class="ticker"><div class="wrap ticker-row"><b>34 built-in reactions</b><span>●</span><b>Face + gesture detection</b><span>●</span><b>Local Windows processing</b><span>●</span><b>Made for camera calls</b></div></div>
     <section class="section" id="features"><div class="wrap">
       <div class="section-head"><div class="index">01 / WHAT IT DOES</div><div><h2>One camera. A whole range of reactions.</h2><p class="intro">The desktop engine reads facial and gesture cues, then selects a matching reaction overlay. The camera processing happens on your Windows computer.</p></div></div>
       <div class="feature-grid">
-        <article class="feature"><span class="feature-no">01 — REACTIONS</span><div><div class="feature-icon">01</div><h3>33 reaction types</h3><p>From shock to side-eye to full disbelief, the reaction set gives your camera a little more personality.</p></div></article>
+        <article class="feature"><span class="feature-no">01 — REACTIONS</span><div><div class="feature-icon">01</div><h3>34 reaction types</h3><p>From shock to side-eye to full disbelief, the reaction set gives your camera a little more personality.</p></div></article>
         <article class="feature"><span class="feature-no">02 — TRACKING</span><div><div class="feature-icon">02</div><h3>Expression-aware</h3><p>Face, hand and pose signals help the engine choose a reaction that follows what is happening on camera.</p></div></article>
         <article class="feature"><span class="feature-no">03 — DESKTOP</span><div><div class="feature-icon">03</div><h3>Portable Windows app</h3><p>Download the app file and run it. No separate Python installation or setup wizard is needed.</p></div></article>
       </div>
@@ -107,7 +107,7 @@
       <div class="section-head"><div class="index">03 / REACTION SELECTOR</div><div><h2>Pick the mood. See the overlay.</h2><p class="intro">A small visual preview of the reaction selector. This is a website demo; it does not access your webcam.</p></div></div>
       <div class="demo-shell"><div class="demo-head"><strong>Reaction preview</strong><span>WEBSITE DEMO · NO CAMERA ACCESS</span></div>
         <div class="demo-content"><div class="demo-copy"><div class="eyebrow">TRY THE REACTIONS</div><h3 id="demo-title">The plot thickens.</h3><p id="demo-description">Choose a reaction below to preview the kind of overlay the desktop app can display.</p>
-          <div class="reaction-buttons"><button type="button" data-reaction="0" aria-pressed="true">Disbelief</button><button type="button" data-reaction="1" aria-pressed="false">Side-eye</button><button type="button" data-reaction="2" aria-pressed="false">Celebration</button><button type="button" data-reaction="3" aria-pressed="false">Confused</button></div>
+          <div class="reaction-buttons"><button type="button" data-reaction="0" aria-pressed="true">Disbelief</button><button type="button" data-reaction="1" aria-pressed="false">Side-eye</button><button type="button" data-reaction="2" aria-pressed="false">Celebration</button><button type="button" data-reaction="3" aria-pressed="false">Confused</button><button type="button" data-reaction="4" aria-pressed="false">Annoyed</button><button type="button" data-reaction="5" aria-pressed="false">Worried</button><button type="button" data-reaction="6" aria-pressed="false">Delighted</button></div>
         </div><div class="demo-output"><div class="demo-face"><img id="demo-image" src="assets/photo_shocked.jpg" alt="Selected reaction overlay"></div><div class="demo-sticker" id="demo-sticker">NO WAY</div><span class="demo-caption">ILLUSTRATIVE PREVIEW · NOT A LIVE CAMERA</span></div></div>
       </div>
     </div></section>
@@ -128,12 +128,15 @@
     const menu=document.getElementById("menu"),nav=document.getElementById("navlinks");
     menu.addEventListener("click",()=>{const open=nav.classList.toggle("open");menu.setAttribute("aria-expanded",String(open));menu.textContent=open?"×":"☰";});
     nav.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>{nav.classList.remove("open");menu.setAttribute("aria-expanded","false");menu.textContent="☰";}));
-    const images=["photo_shocked.jpg","photo_eye_roll.jpg","photo_grin.jpg","photo_confused.jpg"];
+    const images=["photo_shocked.jpg","photo_eye_roll.jpg","photo_delighted.jpg","photo_confused.jpg","photo_annoyed.jpg","photo_worried.jpg","photo_delighted.jpg"];
     const reactions=[
       {title:"The plot thickens.",sticker:"NO WAY",description:"The disbelief reaction: for the moment when the story takes a turn you did not see coming."},
       {title:"Noted. Very noted.",sticker:"SIDE EYE",description:"The side-eye reaction: a little skepticism, delivered without saying a word."},
       {title:"We love to see it.",sticker:"LET'S GOOO",description:"The celebration reaction: for a win, a breakthrough or a surprisingly good idea."},
-      {title:"Wait… what?",sticker:"HUH?",description:"The confused reaction: when the explanation needs one more explanation."}
+      {title:"Wait… what?",sticker:"HUH?",description:"The confused reaction: when the explanation needs one more explanation."},
+      {title:"I have concerns.",sticker:"REALLY?",description:"An annoyed reaction for a moment of frustration."},
+      {title:"That looks concerning.",sticker:"UH OH",description:"A worried reaction when uncertainty starts to show."},
+      {title:"Now that is a win.",sticker:"YES!",description:"A delighted reaction for a happy surprise."}
     ];
     document.querySelectorAll("[data-reaction]").forEach(button=>button.addEventListener("click",()=>{
       const item=reactions[Number(button.dataset.reaction)];

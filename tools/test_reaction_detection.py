@@ -24,6 +24,9 @@ class ReactionDetectionTests(unittest.TestCase):
             ("cheek_puff", dict(cheek_puff=0.7)),
             ("grin", dict(smile=0.9)),
             ("silly", dict(mouth_side=0.7, jaw=0.3)),
+            ("delighted", dict(smile=0.7, eyes_wide=0.4, jaw=0.3)),
+            ("worried", dict(brow_up=0.7, frown=0.4, eyes_wide=0.2)),
+            ("annoyed", dict(brow_imbalance=0.6, squint=0.4)),
             ("wink", dict(wink=0.8, blink_left=0.9, blink_right=0.1)),
             ("wink", dict(wink=0.8, blink_left=0.9, blink_right=0.1, smile=0.9)),
         ]

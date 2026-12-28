@@ -45,4 +45,30 @@ See [desktop/README.md](desktop/README.md) for Electron development and packagin
 
 ## Reaction artwork
 
-ScreenFilter includes 33 reaction types. Photo credits and licenses are listed in [assets/REACTION-CREDITS.md](assets/REACTION-CREDITS.md).
+ScreenFilter includes 34 reaction types. Photo credits and licenses are listed in [assets/REACTION-CREDITS.md](assets/REACTION-CREDITS.md).
+
+## Expression detection and reaction variants
+
+The camera engine combines MediaPipe landmarks and gestures with the
+[Human](https://github.com/vladmandic/human) Oarriaga expression model.
+The expression model runs locally in a background worker about six times
+per second. Its scores can refine broad reactions when the landmarks
+agree. Specific gestures retain priority. If the model cannot load,
+landmark detection continues.
+
+The model is an ONNX conversion of Human revision
+[d0c4c831](https://github.com/vladmandic/human/tree/d0c4c83155fd2325dbb4725ffcaf0ed0109f319c/models).
+The conversion tool is in `tools/convert_human_emotion.py`. Supply the
+upstream `emotion.json` and `emotion.bin` followed by the output path.
+Conversion requires NumPy and ONNX. Runtime inference uses OpenCV.
+The upstream licenses are in `models/HUMAN-LICENSE.txt` and
+`models/OARRIAGA-LICENSE.txt`.
+
+Several reactions now cycle through additional photographic variants
+on successive activations. Cartoon reactions for covering the nose
+were removed. Photo credits are in `assets/REACTION-CREDITS.md`.
+
+Expression labels are estimates of visible facial cues. Accuracy varies
+with lighting, pose, occlusion and the individual. The automated tests
+check conversion and fusion behavior. Measuring real-world accuracy
+requires labeled webcam footage.

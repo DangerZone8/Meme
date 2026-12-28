@@ -90,7 +90,7 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn('role="switch" checked', self.html)
 
     def test_website_reaction_images_exist(self):
-        for name in ("photo_shocked.jpg", "photo_eye_roll.jpg", "photo_grin.jpg", "photo_confused.jpg"):
+        for name in ("photo_shocked.jpg", "photo_eye_roll.jpg", "photo_delighted.jpg", "photo_confused.jpg", "photo_annoyed.jpg", "photo_worried.jpg"):
             self.assertIn(name, self.website)
             self.assertTrue((ROOT / "assets" / name).is_file())
 

@@ -25,14 +25,15 @@ import urllib.request
 import cv2
 import numpy as np
 import mediapipe as mp
+from expression_tracker import ExpressionTracker, fuse_expression
 from mediapipe.tasks import python as mp_tasks
 from mediapipe.tasks.python import vision
 
-POSES = ["time_out", "heart", "cover_nose", "crashing_out", "dance", "nose_closed", "flirty", "hand_up",
+POSES = ["time_out", "heart", "crashing_out", "dance", "flirty", "hand_up",
          "tongue_out", "open_mouth", "disgusted", "talking_to_wall", "suspicious", "spin",
          "shocked", "laughing", "crying", "confused", "facepalm", "clapping", "head_nod",
          "head_shake", "shrug", "arms_up", "angry", "wink",
-         "smirk", "yawn", "pout", "eye_roll", "cheek_puff", "grin", "silly"]
+         "smirk", "yawn", "pout", "eye_roll", "cheek_puff", "grin", "silly", "annoyed", "worried", "delighted"]
 TEST_KEYS = "1234567890-=[]"
 
 FACE_SCALE = 2.0
@@ -866,6 +867,7 @@ def measure(face, base):
         "blink_left": face.b("eyeBlinkLeft"), "blink_right": face.b("eyeBlinkRight"),
         "smile_left": face.b("mouthSmileLeft"), "smile_right": face.b("mouthSmileRight"),
         "frown": pair("mouthFrown"), "cheek_puff": face.b("cheekPuff"),
+        "brow_imbalance": abs(face.b("browDownLeft") - face.b("browDownRight")),
         "mouth_side": max(face.b("mouthLeft"), face.b("mouthRight")),
         "look_up": getattr(face, "look_up", 0.0),
     }
@@ -901,7 +903,8 @@ def decide(face, hands, body, tongue, gesture, m):
     d.update(m, gesture=gesture, tongue=tongue, elbows_up=elbows_up)
     # Shock is the direct first-frame match; reserve crashing_out for the
     # stronger two-hands-on-head gesture below.
-    if m.get("eyes_wide", 0.0) > 0.30 and m.get("jaw", 0.0) > 0.18:
+    if (m.get("eyes_wide", 0.0) > 0.30 and m.get("jaw", 0.0) > 0.18
+            and m.get("smile", 0.0) < 0.45 and m.get("frown", 0.0) < 0.25):
         return "shocked", d
     screaming = over("scream_jaw", m, "z_jaw", "jaw")
 
@@ -935,6 +938,16 @@ def decide(face, hands, body, tongue, gesture, m):
         if h.open and h.palm[1] < face.nose[1] and abs(h.palm[0] - face.nose[0]) > 0.8 * fw:
             return "hand_up", d
 
+    # Distinguish mixed expressions before their broader components.
+    if (m.get("smile", 0.0) > 0.55 and m.get("eyes_wide", 0.0) > 0.25
+            and 0.15 < m.get("jaw", 0.0) < 0.50):
+        return "delighted", d
+    if (m.get("brow_up", 0.0) > 0.55 and m.get("frown", 0.0) > 0.25
+            and m.get("eyes_wide", 0.0) > 0.14):
+        return "worried", d
+    if (m.get("brow_imbalance", 0.0) > 0.45 and m.get("squint", 0.0) > 0.30
+            and m.get("jaw", 0.0) < 0.20):
+        return "annoyed", d
     # Combine independent cues before falling back to broad expression matches.
     jaw, smile = m.get("jaw", 0.0), m.get("smile", 0.0)
     left, right = m.get("smile_left", smile), m.get("smile_right", smile)
@@ -1150,6 +1163,18 @@ def main():
 
     print("Assets:")
     assets = {pose: load_asset(pose) for pose in POSES}
+    variants = {}
+    manifest = os.path.join(HERE, "assets", "variants.json")
+    if os.path.isfile(manifest):
+        with open(manifest, encoding="utf-8") as stream:
+            for pose, names in json.load(stream).items():
+                if pose not in assets:
+                    continue
+                for name in names:
+                    image = cv2.imread(os.path.join(HERE, "assets", name), cv2.IMREAD_UNCHANGED)
+                    if image is not None:
+                        variants.setdefault(pose, []).append(Asset([to_bgra(image)], [100]))
+    variant_index = {}
 
     vcam = None
     if not args.no_vcam:
@@ -1173,6 +1198,11 @@ def main():
 
     face_det, score_face_det, hand_det, pose_det = build_detectors(model_paths)
     gestures = GestureTracker(hand_det, pose_det, W, H)
+    expressions = None
+    try:
+        expressions = ExpressionTracker(os.path.join(HERE, "models", "human_emotion.onnx"))
+    except Exception as error:
+        print(f"Expression model unavailable; using landmarks: {error}")
     publisher = VirtualCameraPublisher(vcam) if vcam else None
     report_status("live", "OBS Virtual Camera is publishing." if vcam else "Preview only. No virtual camera output.")
     person_state = {}
@@ -1222,6 +1252,9 @@ def main():
             now = time.monotonic()
             face_ids, next_person_id = assign_track_ids(faces, person_state, next_person_id)
             people = associate_people(faces, all_hands, all_bodies)
+            if expressions:
+                expressions.submit(frame, face_ids, faces)
+            expression_scores = expressions.results() if expressions else {}
             shown_items = []
             for person_id, face, (hands, body) in zip(face_ids, faces, people):
                 # The association list is frame-ordered; persistent track IDs are
@@ -1256,6 +1289,7 @@ def main():
                     dbg = {"hands": len(hands), **m, "gesture": gesture}
                 else:
                     raw, dbg = decide(face, hands, body, tongue, gesture, m)
+                    raw = fuse_expression(raw, m, expression_scores.get(person_id))
 
                 fired = state["gate"].update(raw, now)
                 if forced and now < forced_until:
@@ -1263,6 +1297,10 @@ def main():
                 if fired:
                     if fired != state["shown"]:
                         state["shown_since"] = now
+                        choices = [assets[fired]] + variants.get(fired, [])
+                        index = variant_index.get(fired, 0)
+                        state["active_asset"] = choices[index % len(choices)]
+                        variant_index[fired] = index + 1
                     state["shown"], state["hold_until"] = fired, now + HOLD_SECONDS
                 elif now < state.get("hold_until", 0.0):
                     pass
@@ -1272,7 +1310,7 @@ def main():
                     state.pop("render_time", None)
 
                 if state["shown"]:
-                    asset = assets[state["shown"]]
+                    asset = state.get("active_asset", assets[state["shown"]])
                     idx = asset.frame_at(int((now - state["shown_since"]) * 1000))
                     # Quantization avoids resizing again for every landmark jitter.
                     sprite = asset.scaled(idx, max(16, round(face.h * 1.30 / 16) * 16))
@@ -1327,6 +1365,8 @@ def main():
         if publisher:
             publisher.stop()
         gestures.stop()
+        if expressions:
+            expressions.stop()
         cap.release()
         face_det.close()
         score_face_det.close()

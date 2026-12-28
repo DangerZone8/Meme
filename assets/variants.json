@@ -1,0 +1,17 @@
+{
+  "angry": [
+    "variant_angry_1.jpg",
+    "variant_angry_3.jpg",
+    "variant_smirk_1.jpg"
+  ],
+  "shocked": [
+    "variant_shocked_1.jpg",
+    "variant_shocked_2.jpg"
+  ],
+  "pout": [
+    "variant_pout_1.jpg"
+  ],
+  "yawn": [
+    "variant_yawn_2.jpg"
+  ]
+}

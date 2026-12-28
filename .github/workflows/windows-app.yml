@@ -80,7 +80,7 @@ jobs:
       - name: Verify dependency consistency
         run: python -m pip check
       - name: Test full-face meme replacement
-        run: python -m unittest tools.test_face_replacement tools.test_pipeline_performance tools.test_reaction_detection -v
+        run: python -m unittest tools.test_face_replacement tools.test_pipeline_performance tools.test_reaction_detection tools.test_expression_tracker -v
       - name: Bundle MediaPipe models
         shell: pwsh
         run: |
