@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 
-from expression_tracker import ExpressionTracker, face_blob, fuse_expression, LABELS
+from expression_tracker import ExpressionTracker, face_blob, fuse_expression, reaction_confidence, LABELS
 from its_giving_v2 import POSES, find_asset_file
 
 MODEL = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "human_emotion.onnx")
@@ -41,6 +41,14 @@ class ExpressionTests(unittest.TestCase):
         self.assertIsNone(fuse_expression(None, dict(smile=0.8), dict(happy=0.51, neutral=0.49)))
         self.assertEqual(fuse_expression("wink", dict(smile=0.8), happy), "wink")
         self.assertEqual(fuse_expression("angry", {}, None), "angry")
+
+    def test_neutral_rejects_weak_matches_but_preserves_strong_or_specific_cues(self):
+        neutral = dict(neutral=0.9, surprise=0.1)
+        self.assertIsNone(fuse_expression("shocked", dict(eyes_wide=0.32, jaw=0.20), neutral))
+        self.assertEqual(fuse_expression("shocked", dict(eyes_wide=0.7, jaw=0.5), neutral), "shocked")
+        self.assertEqual(fuse_expression("wink", {}, neutral), "wink")
+        self.assertEqual(reaction_confidence("shocked", dict(surprise=0.8)), 0.8)
+        self.assertEqual(reaction_confidence("wink", dict(surprise=0.8)), 0)
 
     def test_worker_returns_per_person_and_stops(self):
         class Net:

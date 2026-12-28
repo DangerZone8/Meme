@@ -37,7 +37,7 @@ def fuse_expression(raw, cues, scores):
     if len(ranked) < 2:
         return raw
     label, confidence = ranked[0]
-    if confidence < 0.50 or confidence - ranked[1][1] < 0.15:
+    if confidence < 0.43 or confidence - ranked[1][1] < 0.12:
         return raw
     get = lambda key: cues.get(key, 0.0)
     evidence = {
@@ -53,9 +53,30 @@ def fuse_expression(raw, cues, scores):
              "angry", "disgusted", "confused"}
     if raw not in broad:
         return raw
+    # A neutral model prediction can reject weak, ambiguous rule matches.
+    # Strong landmark evidence still works when the model is wrong.
+    weak = {
+        "shocked": get("eyes_wide") < 0.48 or get("jaw") < 0.28,
+        "angry": get("z_brow") < 4.5,
+        "disgusted": get("sneer") < 0.12 and get("z_disgust") < 12,
+        "crying": get("brow_up") < 0.65,
+        "confused": get("eyes_wide") < 0.32,
+        "laughing": get("smile") < 0.75,
+    }
+    if label == "neutral" and confidence >= 0.72 and weak.get(raw, False):
+        return None
     if label in evidence and evidence[label][0]:
         return evidence[label][1]
     return raw
+
+
+def reaction_confidence(raw, scores):
+    """Return model support only for reactions with a corresponding label."""
+    labels = {"laughing": "happy", "grin": "happy", "delighted": "happy",
+              "shocked": "surprise", "angry": "angry", "annoyed": "angry",
+              "disgusted": "disgust", "crying": "sad", "worried": "sad",
+              "confused": "fear"}
+    return (scores or {}).get(labels.get(raw), 0.0)
 
 
 class ExpressionTracker:
@@ -72,9 +93,9 @@ class ExpressionTracker:
 
     def submit(self, frame, ids, faces):
         now = time.monotonic()
-        if now < self.next_submit:
+        if not faces or now < self.next_submit:
             return
-        self.next_submit = now + 0.16
+        self.next_submit = now + 0.08
         batch = []
         for person_id, face in zip(ids, faces):
             blob = face_blob(frame, face)
@@ -88,7 +109,7 @@ class ExpressionTracker:
         now = time.monotonic()
         with self.condition:
             return {key: dict(scores) for key, (when, scores) in self.scores.items()
-                    if now - when < 0.55}
+                    if now - when < 0.30}
 
     def _run(self):
         try:
@@ -107,8 +128,11 @@ class ExpressionTracker:
                         continue
                     current = dict(zip(LABELS, map(float, values)))
                     previous = self.scores.get(person_id)
-                    if previous and when - previous[0] < 0.55:
-                        current = {k: 0.6 * v + 0.4 * previous[1][k] for k, v in current.items()}
+                    if previous and 0 < when - previous[0] < 0.30:
+                        change = sum(abs(v - previous[1][k]) for k, v in current.items())
+                        # Respond immediately to a clear change in expression.
+                        alpha = 1.0 if change > 0.85 else 1 - np.exp(-(when - previous[0]) / 0.09)
+                        current = {k: alpha * v + (1 - alpha) * previous[1][k] for k, v in current.items()}
                     updated[person_id] = (when, current)
                 with self.condition:
                     self.scores = updated

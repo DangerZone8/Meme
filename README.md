@@ -85,3 +85,15 @@ and select its `bin/64bit/obs64.exe`. Close OBS and other camera tools before
 starting video call output. If the installed virtual camera is unavailable,
 check its installation in OBS or use the setup button to repair it where
 the OBS installation provides a repair script.
+
+### Automatic personal baseline
+
+When no saved calibration is present, each tracked face can learn its own
+resting blendshape values after a sustained, confidently neutral period.
+Learning pauses during reactions and when the face turns away. Explicit
+calibration remains available with `--calibrate`.
+
+The expression worker samples up to about 12 times per second. The render
+loop uses time-based cue smoothing and short confirmation windows. These
+settings are intended to improve responsiveness. Accuracy and latency on
+real calls depend on the webcam, lighting and hardware.

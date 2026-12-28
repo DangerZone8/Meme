@@ -86,12 +86,6 @@ Images are cropped and resized for ScreenFilter. Each image retains its listed l
 - License: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)
 - Changes: face crop and resize.
 
-## photo_smirk.jpg
-- Title: File:Aubrey Cottle (Kirtaner).png
-- Author: Aubrey Cottle
-- Source: https://commons.wikimedia.org/wiki/File:Aubrey_Cottle_(Kirtaner).png
-- License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)
-- Changes: face crop and resize.
 
 ## photo_yawn.jpg
 - Title: File:Berger Americain Baillant.jpg
@@ -121,12 +115,6 @@ Images are cropped and resized for ScreenFilter. Each image retains its listed l
 - License: CC BY 3.0 br (https://creativecommons.org/licenses/by/3.0/br/deed.en)
 - Changes: face crop and resize.
 
-## photo_grin.jpg
-- Title: File:CatYawn.png
-- Author: TomT333
-- Source: https://commons.wikimedia.org/wiki/File:CatYawn.png
-- License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)
-- Changes: face crop and resize.
 
 ## photo_silly.jpg
 - Title: File:Serafina (19361935559).jpg
@@ -211,3 +199,17 @@ Images are cropped and resized for ScreenFilter. Each image retains its listed l
 - Source: https://commons.wikimedia.org/wiki/File:Alyson_Hannigan_2004.jpg
 - License: CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)
 - Changes: cropped and resized.
+
+## photo_smirk.jpg
+- Title: Smirking man.jpg
+- Author: AliveFreeHappy
+- Source: https://commons.wikimedia.org/wiki/File:Smirking_man.jpg
+- License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+- Changes: face crop and resize.
+
+## photo_grin.jpg
+- Title: Man smiling.jpg
+- Author: Neeta Lind
+- Source: https://commons.wikimedia.org/wiki/File:Man_smiling.jpg
+- License: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)
+- Changes: face crop and resize.

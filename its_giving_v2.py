@@ -25,7 +25,7 @@ import urllib.request
 import cv2
 import numpy as np
 import mediapipe as mp
-from expression_tracker import ExpressionTracker, fuse_expression
+from expression_tracker import ExpressionTracker, fuse_expression, reaction_confidence
 from mediapipe.tasks import python as mp_tasks
 from mediapipe.tasks.python import vision
 
@@ -37,7 +37,7 @@ POSES = ["time_out", "heart", "crashing_out", "dance", "flirty", "hand_up",
 TEST_KEYS = "1234567890-=[]"
 
 FACE_SCALE = 2.0
-HOLD_SECONDS = 0.4
+HOLD_SECONDS = 0.18
 # Trigger on the first confident frame. Assets are preloaded at startup, so
 # reaction changes never wait for disk access.
 # Expression matches can react on the first frame. Spatial hand/body gestures
@@ -45,8 +45,8 @@ HOLD_SECONDS = 0.4
 # accidental triggers from landmark jitter.
 REACTION_DELAY = {
     "clapping": 0.0, "head_nod": 0.0, "head_shake": 0.0, "shrug": 0.0,
-    "open_mouth": 0.22, "yawn": 0.65, "eye_roll": 0.25, "wink": 0.18,
-    "cheek_puff": 0.18, "spin": 0.20,
+    "open_mouth": 0.16, "yawn": 0.55, "eye_roll": 0.18, "wink": 0.12,
+    "cheek_puff": 0.14, "spin": 0.20,
 }
 
 
@@ -57,12 +57,38 @@ class ReactionGate:
         self.candidate = None
         self.since = 0.0
 
-    def update(self, raw, now):
+    def update(self, raw, now, confidence=0.0):
         if raw != self.candidate:
             self.candidate, self.since = raw, now
-        if raw and now - self.since >= REACTION_DELAY.get(raw, 0.12):
+        delay = REACTION_DELAY.get(raw, 0.075)
+        if raw not in REACTION_DELAY and confidence >= 0.75:
+            delay = 0.045
+        if raw and now - self.since >= delay:
             return raw
         return None
+
+
+class CueSmoother:
+    """Time-based smoothing for blendshapes, scoped to one tracked face."""
+    def __init__(self):
+        self.previous = None
+        self.when = None
+
+    def update(self, cues, now):
+        dt = now - self.when if self.when is not None else 1.0
+        self.when = now
+        if self.previous is None or dt <= 0 or dt > 0.3:
+            self.previous = dict(cues)
+            return dict(cues)
+        delta = max(abs(cues.get(k, 0) - self.previous.get(k, 0))
+                    for k in ("jaw", "smile", "eyes_wide", "brow_up", "frown"))
+        alpha = max(0.15, 1.0 - np.exp(-dt / 0.045))
+        if delta > 0.4:
+            alpha = max(alpha, 0.8)
+        result = {k: alpha * v + (1 - alpha) * self.previous.get(k, v)
+                  for k, v in cues.items()}
+        self.previous = result
+        return dict(result)
 
 Z = dict(
     jaw_open=3.8,
@@ -237,6 +263,57 @@ class Baseline:
         if data.get("version") != CALIB_VERSION or not data.get("mean"):
             return Baseline()
         return Baseline(data["mean"], data.get("sigma", {}), data.get("samples", 0), data.get("made"))
+
+
+class PersonalBaseline:
+    """Learn a resting face only during sustained, model-confirmed neutrality."""
+    def __init__(self, fallback):
+        self.fallback = fallback
+        self.samples = []
+        self.mean, self.variance = {}, {}
+        self.last = None
+
+    @property
+    def neutral_turn(self):
+        return self.fallback.neutral_turn
+
+    def z(self, name, value):
+        if name not in self.mean:
+            return self.fallback.z(name, value)
+        sigma = min(SIGMA_CEIL, max(0.025, self.variance[name] ** 0.5))
+        return (value - self.mean[name]) / sigma
+
+    def observe(self, face, scores, raw, now):
+        if not self.fallback.generic:
+            return
+        neutral = (scores or {}).get("neutral", 0.0)
+        if (raw is not None or neutral < 0.72 or abs(face.turn_signed) > 0.18
+                or face.b("jawOpen") > 0.30 or face.b("browInnerUp") > 0.40):
+            self.samples.clear()
+            self.last = None
+            return
+        dt = now - self.last if self.last is not None else 0
+        if dt <= 0 or dt > 0.25:
+            self.samples.clear()
+            dt = 0
+        self.last = now
+        if not self.mean:
+            self.samples.append((now, dict(face.bs)))
+            if now - self.samples[0][0] < 1.0:
+                return
+            for name in face.bs:
+                values = np.array([sample.get(name, 0.0) for _, sample in self.samples])
+                self.mean[name] = float(np.median(values))
+                self.variance[name] = max(0.025 ** 2, float(np.var(values)))
+            self.samples.clear()
+            return
+        alpha = 1 - np.exp(-dt / 8.0)
+        for name, value in face.bs.items():
+            if name not in self.mean:
+                continue
+            delta = float(np.clip(value - self.mean[name], -0.08, 0.08))
+            self.mean[name] += alpha * delta
+            self.variance[name] = (1 - alpha) * self.variance[name] + alpha * delta * delta
 
 
 class Collector:
@@ -917,8 +994,6 @@ def decide(face, hands, body, tongue, gesture, m):
         if near(a.index, b.index, 0.3) and near(a.thumb, b.thumb, 0.3) \
                 and (a.index[1] + b.index[1]) < (a.thumb[1] + b.thumb[1]):
             return "heart", d
-        if near(a.palm, face.mouth, 0.6) and near(b.palm, face.mouth, 0.6):
-            return "cover_nose", d
         on_head = lambda h: (h.palm[1] < face.eye_y and abs(h.palm[0] - face.nose[0]) < 1.1 * fw
                              and h.palm[1] > face.top[1] - 0.8 * face.h)
         if on_head(a) and on_head(b) and screaming:
@@ -932,7 +1007,7 @@ def decide(face, hands, body, tongue, gesture, m):
 
     for h in hands:
         if near(h.thumb, face.nose, 0.35) and near(h.index, face.nose, 0.35) and near(h.thumb, h.index, 0.3):
-            return "nose_closed", d
+            continue
         if near(h.index, face.mouth, 0.22) and not near(h.palm, face.mouth, 0.3):
             return "flirty", d
         if h.open and h.palm[1] < face.nose[1] and abs(h.palm[0] - face.nose[0]) > 0.8 * fw:
@@ -1260,13 +1335,16 @@ def main():
                 # The association list is frame-ordered; persistent track IDs are
                 # dictionary keys and must never be used as list indexes.
 
-                state = person_state.setdefault(person_id, {
-                    "motion": Motion(), "shown": None, "hold_until": 0.0,
-                    "gate": ReactionGate(), "shown_since": now,
-                    "center": face.center,
-                })
+                state = person_state.get(person_id)
+                if state is None:
+                    state = person_state[person_id] = {
+                        "motion": Motion(), "shown": None, "hold_until": 0.0,
+                        "gate": ReactionGate(), "smoother": CueSmoother(),
+                        "personal_base": PersonalBaseline(base), "shown_since": now,
+                        "center": face.center,
+                    }
                 state["center"] = face.center
-                m = measure(face, base)
+                m = state["smoother"].update(measure(face, state["personal_base"]), now)
                 tongue = tongue_score(frame, face, hands, over("tongue_jaw", m, "z_jaw", "jaw"))
                 gesture = state["motion"].update(hands, face, body, now)
                 motion = state["motion"]
@@ -1291,7 +1369,11 @@ def main():
                     raw, dbg = decide(face, hands, body, tongue, gesture, m)
                     raw = fuse_expression(raw, m, expression_scores.get(person_id))
 
-                fired = state["gate"].update(raw, now)
+                # Never attempt to render an unavailable reaction.
+                if raw not in assets:
+                    raw = None
+                state["personal_base"].observe(face, expression_scores.get(person_id), raw, now)
+                fired = state["gate"].update(raw, now, reaction_confidence(raw, expression_scores.get(person_id)))
                 if forced and now < forced_until:
                     fired = forced
                 if fired:
