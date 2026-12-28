@@ -443,39 +443,79 @@ def overlay(frame, sprite, x, y):
 
 
 def replace_face(frame, sprite, face, scale=1.24):
-    """Place an opaque, head-tilt-aligned meme plate over the complete detected face.
-
-    The meme is cover-cropped to the padded face bounds and flattened to opaque
-    pixels before rotation, so transparent PNG areas cannot reveal the camera image.
-    """
-    H, W = frame.shape[:2]
-    cx, cy = face.center
+    """Composite a face-shaped reaction with transparent, feathered edges."""
+    if sprite is None or sprite.size == 0 or face.w <= 0 or face.h <= 0:
+        return frame
     target_w = max(8, int(round(face.w * scale)))
     target_h = max(8, int(round(face.h * scale)))
+    sprite = to_bgra(sprite)
     sh, sw = sprite.shape[:2]
-    # Cover-crop without stretching the meme's aspect ratio.
-    factor = max(target_w / max(sw, 1), target_h / max(sh, 1))
-    nw, nh = max(target_w, int(round(sw * factor))), max(target_h, int(round(sh * factor)))
-    resized = cv2.resize(sprite, (nw, nh), interpolation=cv2.INTER_AREA if factor < 1 else cv2.INTER_LINEAR)
-    ox, oy = (nw - target_w) // 2, (nh - target_h) // 2
-    plate = resized[oy:oy + target_h, ox:ox + target_w].copy()
-    if plate.shape[2] == 4:
-        # Preserve the meme artwork but make every pixel opaque to guarantee face coverage.
-        plate[:, :, 3] = 255
+    if not sh or not sw:
+        return frame
+
+    # Crop before resizing to avoid huge intermediate images.
+    ratio = target_w / target_h
+    if sw / sh > ratio:
+        crop_w = max(1, min(sw, int(round(sh * ratio))))
+        left = (sw - crop_w) // 2
+        cropped = sprite[:, left:left + crop_w]
     else:
-        plate = cv2.cvtColor(plate, cv2.COLOR_BGR2BGRA)
-    matrix = cv2.getRotationMatrix2D((target_w / 2, target_h / 2), face.roll, 1.0)
+        crop_h = max(1, min(sh, int(round(sw / ratio))))
+        top = (sh - crop_h) // 2
+        cropped = sprite[top:top + crop_h, :]
+
+    # Premultiply alpha before resampling to prevent dark fringes.
+    source = cropped.astype(np.float32) / 255.0
+    source[:, :, :3] *= source[:, :, 3:4]
+    plate = cv2.resize(source, (target_w, target_h), interpolation=cv2.INTER_LINEAR)
+    yy, xx = np.ogrid[:target_h, :target_w]
+    radius = np.sqrt(((xx - (target_w - 1) / 2) / (target_w / 2)) ** 2
+                     + ((yy - (target_h - 1) / 2) / (target_h / 2)) ** 2)
+    edge = np.clip((1.0 - radius) / 0.18, 0.0, 1.0).astype(np.float32)
+    edge = edge * edge * (3.0 - 2.0 * edge)
+    plate *= edge[:, :, None]
+
+    # OpenCV rotates counterclockwise for positive angles.
+    matrix = cv2.getRotationMatrix2D((target_w / 2, target_h / 2), -face.roll, 1.0)
     cos, sin = abs(matrix[0, 0]), abs(matrix[0, 1])
-    out_w = int(target_h * sin + target_w * cos)
-    out_h = int(target_h * cos + target_w * sin)
+    out_w = max(1, int(np.ceil(target_h * sin + target_w * cos)))
+    out_h = max(1, int(np.ceil(target_h * cos + target_w * sin)))
     matrix[0, 2] += out_w / 2 - target_w / 2
     matrix[1, 2] += out_h / 2 - target_h / 2
-    rotated = cv2.warpAffine(plate, matrix, (out_w, out_h), flags=cv2.INTER_LINEAR,
-                             borderMode=cv2.BORDER_REPLICATE)
+    rotated = cv2.warpAffine(plate, matrix, (out_w, out_h),
+                             flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT,
+                             borderValue=(0, 0, 0, 0))
+    cx, cy = face.center
     x, y = int(round(cx - out_w / 2)), int(round(cy - out_h / 2))
-    # Reuse the alpha compositor; the rotated plate is fully opaque.
-    return overlay(frame, rotated, x, y)
+    height, width = frame.shape[:2]
+    x0, y0 = max(x, 0), max(y, 0)
+    x1, y1 = min(x + out_w, width), min(y + out_h, height)
+    if x0 >= x1 or y0 >= y1:
+        return frame
+    patch = rotated[y0 - y:y1 - y, x0 - x:x1 - x]
+    roi = frame[y0:y1, x0:x1].astype(np.float32)
+    frame[y0:y1, x0:x1] = np.clip(
+        patch[:, :, :3] * 255.0 + roi * (1.0 - patch[:, :, 3:4]), 0, 255
+    ).astype(np.uint8)
+    return frame
 
+def smooth_face_geometry(face, state, now):
+    """Smooth only the rendered placement, leaving expression measurements raw."""
+    from types import SimpleNamespace
+    current = np.array([*face.center, face.w, face.h, face.roll], dtype=np.float64)
+    previous = state.get("render_geometry")
+    last_time = state.get("render_time", now)
+    if previous is not None:
+        elapsed = max(0.0, now - last_time)
+        distance = np.linalg.norm(current[:2] - previous[:2])
+        if elapsed < 0.3 and distance < max(face.w, 1) * 0.8:
+            weight = 1.0 - np.exp(-elapsed / 0.045)
+            delta = current - previous
+            delta[4] = (delta[4] + 180) % 360 - 180
+            current = previous + weight * delta
+    state["render_geometry"] = current
+    state["render_time"] = now
+    return SimpleNamespace(center=tuple(current[:2]), w=current[2], h=current[3], roll=current[4])
 
 def enhance_camera_frame(frame):
     """Adaptive cleanup for dim, low-contrast or mildly soft webcam frames."""
@@ -972,7 +1012,7 @@ def main():
     face_det, score_face_det, hand_det, pose_det = build_detectors(model_paths)
     person_state = {}
     next_person_id = 0
-    show_hud = True
+    show_hud = False
     forced, forced_until = None, 0.0
     sm_center, sm_h = np.array([W / 2, H / 2], np.float32), H * 0.45
     print("Running. Focus the preview window: q quit, d HUD, c recalibrate, 1-9 0 - = [ ] test a pose")
@@ -1057,12 +1097,15 @@ def main():
                     state["hold"] -= 1
                 else:
                     state["shown"] = None
+                    state.pop("render_geometry", None)
+                    state.pop("render_time", None)
 
                 if state["shown"]:
                     asset = assets[state["shown"]]
                     idx = asset.frame_at(int((now - state["shown_since"]) * 1000))
                     sprite = asset.scaled(idx, max(8, int(face.h * 1.30)))
-                    replace_face(frame, sprite, face, scale=1.24)
+                    render_face = smooth_face_geometry(face, state, now)
+                    replace_face(frame, sprite, render_face, scale=1.24)
                 shown_items.append((person_id, state["shown"], raw, dbg, face, hands, body))
 
             # Faces disappearing from view should not leave stale state behind.

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from its_giving_v2 import (POSES, Motion, assign_track_ids, associate_people, decide, draw_hud, draw_untracked_detections, enhance_camera_frame, load_asset, match_face_confidences, replace_face, is_facepalm)
+from its_giving_v2 import (POSES, Motion, assign_track_ids, associate_people, decide, draw_hud, draw_untracked_detections, enhance_camera_frame, load_asset, match_face_confidences, replace_face, is_facepalm, smooth_face_geometry)
 
 
 class FaceReplacementTests(unittest.TestCase):
@@ -47,20 +47,33 @@ class FaceReplacementTests(unittest.TestCase):
         self.assertGreater(int(np.count_nonzero(frame)), 0)
         self.assertTrue(np.any(np.all(frame[40, 30:111] == (0, 120, 255), axis=1)))
 
-    def test_transparent_meme_pixels_never_reveal_camera_frame(self):
+    def test_transparent_meme_preserves_camera_pixels(self):
         original = np.full((240, 320, 3), (10, 20, 30), dtype=np.uint8)
-        frame = original.copy()
-        # Fully transparent input should still become an opaque face-covering plate.
         sprite = np.zeros((100, 100, 4), dtype=np.uint8)
         sprite[:, :, :3] = (20, 180, 240)
         face = SimpleNamespace(center=(160.0, 120.0), w=80.0, h=100.0, roll=0.0)
-        result = replace_face(frame, sprite, face)
-        self.assertTrue(np.array_equal(result[120, 160], np.array((20, 180, 240), dtype=np.uint8)))
-        # The detected face rectangle, not just its centre point, must be covered.
-        face_region = result[70:170, 120:200]
-        original_region = original[70:170, 120:200]
-        self.assertTrue(np.all(np.any(face_region != original_region, axis=2)))
+        result = replace_face(original.copy(), sprite, face)
+        np.testing.assert_array_equal(result, original)
 
+    def test_rotated_reaction_has_no_rectangular_corners(self):
+        original = np.zeros((240, 320, 3), dtype=np.uint8)
+        sprite = np.full((100, 100, 4), (20, 180, 240, 255), dtype=np.uint8)
+        face = SimpleNamespace(center=(160.0, 120.0), w=80.0, h=100.0, roll=30.0)
+        result = replace_face(original.copy(), sprite, face)
+        self.assertTrue(np.any(result[120, 160]))
+        self.assertFalse(np.any(result[60, 105]))
+        np.testing.assert_array_equal(result[0], original[0])
+
+    def test_render_geometry_smooths_small_changes_and_resets_after_gap(self):
+        state = {}
+        face = SimpleNamespace(center=(100., 100.), w=80., h=100., roll=0.)
+        smooth_face_geometry(face, state, 1.0)
+        face.center = (110., 100.)
+        smoothed = smooth_face_geometry(face, state, 1.02)
+        self.assertGreater(smoothed.center[0], 100.)
+        self.assertLess(smoothed.center[0], 110.)
+        reset = smooth_face_geometry(face, state, 2.0)
+        self.assertEqual(reset.center, face.center)
     def test_replacement_tracks_face_center_and_tilt(self):
         frame = np.zeros((300, 400, 3), dtype=np.uint8)
         sprite = np.full((120, 100, 4), (0, 255, 0, 255), dtype=np.uint8)
@@ -198,11 +211,9 @@ class FaceReplacementTests(unittest.TestCase):
         self.assertEqual(pose, "open_mouth")
 
         meme = np.zeros((120, 120, 4), dtype=np.uint8)
-        meme[:, :, :3] = (220, 40, 180)
+        meme[:, :, :] = (220, 40, 180, 255)
         result = replace_face(frame, meme, face)
-        self.assertTrue(np.all(np.any(
-            result[70:170, 120:200] != original[70:170, 120:200], axis=2
-        )))
+        self.assertTrue(np.any(result[120, 160] != original[120, 160]))
 
 
 
