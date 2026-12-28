@@ -23,6 +23,8 @@ The desktop shell launches the engine as a child process and terminates it when 
 
 The engine connects directly to `OBS Virtual Camera` using the OBS backend in `pyvirtualcam`. Install OBS Studio once to register that device, then **close OBS before starting It's Giving**. Select **OBS Virtual Camera** in Zoom, Google Meet, Teams, or Discord. Do not also start OBS's own Virtual Camera output while the engine is using the device; both would compete for the same endpoint.
 
+In Camera control, enable **Video call output** and press **Start camera**. The status shows when publishing starts or when the virtual camera is unavailable. Stop the camera before changing output mode. Turn the switch off for a local preview. Each calling app must support virtual cameras and must be configured to use OBS Virtual Camera in its own settings.
+
 The CI smoke test opens that backend and sends synthetic frames. It does not test a physical webcam or verify reception inside a meeting app. Those require a live Windows test.
 
 Camera use is opt-in: users press Start, can stop the engine, and should tell meeting participants when using effects.

@@ -23,6 +23,12 @@ button,select{font:inherit}button:focus-visible,select:focus-visible{outline:2px
 .log-card{margin-top:14px}.log-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:11px}.log-head h2{font-size:13px;font-weight:650;margin:0}.log-head span{color:var(--soft);font-size:9px;letter-spacing:.1em}#logs{height:120px;overflow:auto;border:1px solid var(--line);border-radius:7px;background:#09090b;padding:12px;color:#ff817b;font:10px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .footer{display:flex;justify-content:space-between;gap:14px;margin-top:16px;color:var(--soft);font-size:10px}.footer b{color:var(--lime);font-weight:600}
 @media(max-width:720px){.shell{padding:20px 16px}.grid{grid-template-columns:1fr}.fields{grid-template-columns:1fr}.top{align-items:flex-start}.version{margin-top:7px}.footer{flex-direction:column}}
+.output-option{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:18px;padding:13px;background:#1b1518;border:1px solid #493036;border-radius:9px;cursor:pointer}
+.output-option strong,.output-option small{display:block}.output-option strong{font-size:13px}.output-option small{font-size:11px;color:var(--muted);margin-top:3px}
+.output-option input{appearance:none;width:38px;height:22px;border-radius:20px;background:#55555d;position:relative;cursor:pointer;flex:none}
+.output-option input:checked{background:var(--lime)}.output-option input:before{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;background:white;border-radius:50%;transition:transform .15s}
+.output-option input:checked:before{transform:translateX(16px)}.output-option input:focus-visible{outline:2px solid white;outline-offset:3px}.output-option input:disabled{opacity:.6;cursor:not-allowed}
+#output-status{color:var(--muted)}#output-status.error{color:#ff8a84}
 </style>
 </head>
 <body>
@@ -39,8 +45,13 @@ button,select{font:inherit}button:focus-visible,select:focus-visible{outline:2px
         <div class="field"><label for="camera">Input camera</label><select id="camera"><option value="0">Camera 0</option><option value="1">Camera 1</option><option value="2">Camera 2</option></select></div>
         <div class="field"><label for="size">Output quality</label><select id="size"><option value="1280x720">HD · 720p</option><option value="640x480">Standard · 480p</option></select></div>
       </div>
-      <div class="actions"><button class="btn primary" id="start">Start camera</button><button class="btn" id="stop" disabled>Stop</button><button class="btn" id="obs">Camera setup</button></div>
-      <p class="note">Camera access starts only after you press Start. The preview window's close button exits the camera engine; Q remains available as a keyboard shortcut.</p>
+      <label class="output-option" for="call-output">
+        <span><strong>Video call output</strong><small>Publish reactions to OBS Virtual Camera</small></span>
+        <input id="call-output" type="checkbox" role="switch" checked>
+      </label>
+      <div class="actions"><button class="btn primary" id="start">Start camera</button><button class="btn" id="stop" disabled>Stop</button><button class="btn" id="obs">Call setup</button></div>
+      <p class="note" id="output-status" role="status" aria-live="polite">Video call output is enabled for the next start. OBS Studio must be installed.</p>
+      <p class="note">Camera access starts after you press Start. Turn off video call output for a local preview only. Stop the camera to change this setting.</p>
       <p class="note"><span class="pill"><i></i> Multi-person tracking · up to 8 faces</span></p>
     </section>
     <section class="card">

@@ -38,7 +38,7 @@ jobs:
           node --check desktop/preload.cjs
           node --check desktop/renderer.js
           node --check api/download.js
-          node --test tools/test_download_endpoint.mjs
+          node --test tools/test_download_endpoint.mjs tools/test_call_output.mjs
           node -e "JSON.parse(require('fs').readFileSync('desktop/package.json', 'utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('package.json', 'utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('vercel.json', 'utf8'))"

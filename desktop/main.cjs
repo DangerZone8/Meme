@@ -1,13 +1,20 @@
 const { app, BrowserWindow, ipcMain, dialog } = require("electron");
 const { spawn } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 
 let win;
 let worker = null;
+let phase = "stopped";
+let callOutput = false;
 let workerLog = [];
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+function setPhase(next, message) {
+  phase = next;
+  send("app:state", { phase, callOutput, message });
 }
 function addLog(line) {
   const clean = String(line).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim();
@@ -18,15 +25,14 @@ function addLog(line) {
 }
 function createWindow() {
   win = new BrowserWindow({
-    width: 900, height: 680, minWidth: 760, minHeight: 580,
-    backgroundColor: "#101018",
-    title: "ScreenFilter",
+    width: 940, height: 740, minWidth: 640, minHeight: 520,
+    backgroundColor: "#101014", title: "ScreenFilter",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true, nodeIntegration: false, sandbox: true
     }
   });
-  win.on("close", () => { if (worker) worker.kill(); });
+  win.on("close", stopEngine);
   win.loadFile(path.join(__dirname, "index.html"));
 }
 function executablePath() {
@@ -35,47 +41,77 @@ function executablePath() {
     : path.resolve(__dirname, "resources", "ItsGiving.exe");
 }
 function startEngine(options = {}) {
-  if (worker) return { ok: false, message: "Meme camera is already running." };
+  if (worker) return { ok: false, message: "Camera is already running or starting." };
   const exe = executablePath();
-  const fs = require("node:fs");
-  if (!fs.existsSync(exe)) return { ok: false, message: "ItsGiving.exe is missing. Rebuild the desktop package." };
-  const args = [];
-  if (Number.isInteger(options.camera) && options.camera >= 0 && options.camera <= 9) args.push("--camera", String(options.camera));
-  if (options.size === "640x480") args.push("--size", "640x480");
-  if (options.noVirtualCamera) args.push("--no-vcam");
+  if (!fs.existsSync(exe)) return { ok: false, message: "Camera engine is missing. Rebuild the desktop package." };
+  let directory;
   try {
-    worker = spawn(exe, args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-    send("app:state", { running: true });
-    worker.stdout.on("data", chunk => chunk.toString().split(/\r?\n/).forEach(addLog));
-    worker.stderr.on("data", chunk => chunk.toString().split(/\r?\n/).forEach(addLog));
-    worker.on("error", err => { addLog("Launch error: " + err.message); worker = null; send("app:state", { running: false }); });
-    worker.on("exit", (code, signal) => {
-      addLog("Meme engine stopped (code " + code + (signal ? ", signal " + signal : "") + ").");
-      worker = null; send("app:state", { running: false });
+    directory = fs.mkdtempSync(path.join(app.getPath("temp"), "screenfilter-"));
+    const statusFile = path.join(directory, "status.json");
+    callOutput = options.callOutput === true;
+    const args = ["--status-file", statusFile, callOutput ? "--require-vcam" : "--no-vcam"];
+    if (Number.isInteger(options.camera) && options.camera >= 0 && options.camera <= 9)
+      args.push("--camera", String(options.camera));
+    if (options.size === "640x480") args.push("--size", "640x480");
+    const child = spawn(exe, args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    worker = child;
+    setPhase("starting", "Opening your camera and loading tracking models.");
+    let lastStatus = "";
+    const poll = setInterval(() => {
+      try {
+        const raw = fs.readFileSync(statusFile, "utf8");
+        if (raw === lastStatus) return;
+        lastStatus = raw;
+        const status = JSON.parse(raw);
+        if (status.state === "live" && phase !== "stopping") setPhase("live", status.message);
+        if (status.state === "error") {
+          addLog(status.message);
+          setPhase("error", status.message);
+        }
+      } catch (_) { /* The engine may not have written its status yet. */ }
+    }, 250);
+    child.stdout.on("data", chunk => chunk.toString().split(/\r?\n/).forEach(addLog));
+    child.stderr.on("data", chunk => chunk.toString().split(/\r?\n/).forEach(addLog));
+    child.on("error", err => addLog("Launch error: " + err.message));
+    child.on("close", code => {
+      clearInterval(poll);
+      // Read a final error even if the engine exited between polling ticks.
+      try {
+        const status = JSON.parse(fs.readFileSync(statusFile, "utf8"));
+        if (status.state === "error") setPhase("error", status.message);
+      } catch (_) {}
+      const failed = phase === "error";
+      const stopping = phase === "stopping";
+      worker = null;
+      if (!failed) setPhase(code === 0 || stopping ? "stopped" : "error",
+        code === 0 || stopping ? "Camera stopped." : "Camera engine exited. Check camera permissions and setup.");
+      addLog("Camera engine exited (" + code + ").");
+      try { fs.rmSync(directory, { recursive: true, force: true }); } catch (_) {}
     });
-    return { ok: true, message: "Meme engine starting." };
+    return { ok: true, message: "Starting camera." };
   } catch (error) {
-    worker = null;
+    if (directory) { try { fs.rmSync(directory, { recursive: true, force: true }); } catch (_) {} }
     return { ok: false, message: error.message };
   }
 }
 function stopEngine() {
-  if (!worker) return { ok: true, message: "Meme engine is not running." };
+  if (!worker) return { ok: true, message: "Camera is stopped." };
+  setPhase("stopping", "Stopping camera.");
   worker.kill();
   return { ok: true, message: "Stop requested." };
 }
 app.whenReady().then(() => {
   ipcMain.handle("engine:start", (_event, options) => startEngine(options));
   ipcMain.handle("engine:stop", () => stopEngine());
-  ipcMain.handle("engine:status", () => ({ running: !!worker, logs: workerLog }));
+  ipcMain.handle("engine:status", () => ({ phase, callOutput, logs: workerLog }));
   ipcMain.handle("app:obs-help", async () => {
     await dialog.showMessageBox(win, {
-      type: "info", title: "Use It's Giving in a call",
-      message: "Select OBS Virtual Camera in Zoom, Google Meet, Teams, or Discord.",
-      detail: "Install OBS Studio once to register its Virtual Camera device. Close OBS before starting It's Giving: the app sends its processed frames directly to OBS Virtual Camera. Do not also click Start Virtual Camera inside OBS while It's Giving is using the device. If the camera is missing, install or repair OBS Studio, then restart It's Giving and the meeting app. Close other apps using the webcam if the physical camera is unavailable."
+      type: "info", title: "Video call setup",
+      message: "Set up OBS Virtual Camera",
+      detail: "Install OBS Studio to register OBS Virtual Camera. Close OBS, then enable Video call output and start ScreenFilter. In your call app, choose OBS Virtual Camera in its camera settings. Apps must support virtual cameras. ScreenFilter cannot change another app's camera selection."
     });
   });
   createWindow();
 });
-app.on("before-quit", () => { if (worker) worker.kill(); });
+app.on("before-quit", stopEngine);
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });

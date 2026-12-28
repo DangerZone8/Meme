@@ -26,6 +26,38 @@
     @media(max-width:850px){:root{--wrap:min(100% - 40px,680px)}.hero-grid{grid-template-columns:1fr;gap:35px}.hero{padding-top:60px}.product-card{max-width:650px;width:100%;margin:auto}.section-head,.faq{grid-template-columns:1fr;gap:18px}.intro{margin:0}.feature-grid{grid-template-columns:1fr 1fr}.download-head{display:block}.download-head p{margin-top:16px}.navlinks{gap:16px}}
     @media(max-width:560px){:root{--wrap:calc(100% - 32px)}.topbar{height:62px}.navlinks{display:none;position:absolute;top:61px;left:0;right:0;padding:18px 20px;background:var(--bg);border-bottom:1px solid var(--line);flex-direction:column;align-items:stretch}.navlinks.open{display:flex}.nav-cta{display:none}.menu{display:block}.hero{padding:48px 0 55px}h1{font-size:clamp(48px,14vw,68px)}.lead{font-size:15px}.product-body{grid-template-columns:38px 1fr;min-height:300px}.preview-area{padding:12px}.camera-scene{height:205px}.section{padding:68px 0}.section-head{margin-bottom:28px}.feature-grid,.steps{grid-template-columns:1fr}.feature{min-height:210px}.step,.step+.step{padding:22px 0;border-left:0;border-bottom:1px solid var(--line)}.step-no{margin-bottom:20px}.demo-content{grid-template-columns:1fr;padding:16px}.demo-output{min-height:170px}.download-section{padding:68px 0}.download-card{align-items:flex-start;flex-direction:column}.download-card .btn{width:100%}.footer-row{align-items:flex-start;flex-direction:column}}
     @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
+    /* Shared surface, type and interaction styles */
+    :root{color-scheme:dark;--bg:#101014;--paper:#19191f;--ink:#f5f3f5;--muted:#b4b0bb;--line:#303039;--lime:#ff594e;--dark:#141419;--white:#faf7f5;--panel:#202027;--wrap:min(1180px,calc(100% - 64px))}
+    body{background:var(--bg);color:var(--ink)}
+    .topbar{background:rgba(16,16,20,.94);border-color:var(--line)}
+    .brand{color:var(--ink);letter-spacing:-.05em}.brand-mark{background:var(--lime);color:#171217;border-radius:9px}
+    .navlinks a{color:var(--muted)}.navlinks a:hover{color:white}
+    .nav-cta,.btn{background:var(--lime);color:#180d0d;border-color:var(--lime);border-radius:9px;min-height:46px}
+    .nav-cta:hover,.btn:hover{background:#ff8279;color:#180d0d;border-color:#ff8279}
+    .btn-light{background:transparent;color:var(--ink);border-color:#464650}
+    .btn-light:hover{background:#24242c;color:white;border-color:#666673}
+    .hero{padding:88px 0 76px;background:radial-gradient(ellipse at 77% 28%,#2c1b21 0,transparent 52%)}
+    .hero-grid{gap:clamp(30px,5vw,70px)}
+    h1{letter-spacing:-.065em}h1 em:after{height:10px;bottom:3px;opacity:.75}
+    .lead,.intro,.feature p,.step p,details p{color:var(--muted)}
+    .product-card,.demo-shell{border:1px solid #35353f;border-radius:16px;background:#17171d;box-shadow:0 24px 70px #0005}
+    .windowbar,.demo-head,.rail{background:#202027;border-color:#34343d}.windowbar{height:46px}
+    .windowname,.preview-head span,.preview-footer,.scene-tag{color:#b4b0bb}
+    .camera-scene,.demo-output{background:radial-gradient(ellipse at 50% 15%,#514653,#292630 55%,#1e1d25);border-color:#44414a;border-radius:10px}
+    .face{overflow:hidden;z-index:1;border-radius:48% 48% 44% 44%}
+    .face img,.demo-face img{width:100%;height:100%;object-fit:cover;display:block}
+    .reaction,.demo-sticker{background:var(--lime);color:#180d0d;transform:none;box-shadow:none;border-radius:7px}
+    .ticker{background:#19191f;border-color:var(--line)}.ticker-row{color:var(--muted)}
+    .section{border-color:var(--line)}.feature{border-radius:12px;background:var(--paper);border-color:var(--line)}
+    .feature-icon,.index,.step-no{color:#ff8279}.steps,.faq-list{border-color:var(--line)}
+    .demo,.download-section{background:#15151b}.download-card{background:#202027;border-color:#363640;border-radius:12px}
+    .download-head p,.download-card p,.download-note{color:var(--muted)}
+    .demo-face{overflow:hidden;border-radius:48% 48% 44% 44%}.demo-face:before,.demo-face:after{display:none}
+    .reaction-buttons button{border-radius:8px}.reaction-buttons button[aria-pressed=true]{color:#180d0d}
+    footer{background:#19191f;color:var(--muted);border-top:1px solid var(--line)}
+    summary:after{color:var(--lime)}a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #ff8279;outline-offset:4px}
+    .menu{color:var(--ink);border-color:var(--line);cursor:pointer}
+    @media(max-width:560px){:root{--wrap:calc(100% - 32px)}.hero{padding:46px 0}.actions .btn{flex:1 1 160px}.navlinks{border-color:var(--line)}.navlinks a{padding:6px 0}.preview-footer{flex-wrap:wrap}.ticker-row{gap:10px}.ticker-row span{display:none}}
   </style>
 </head>
 <body>
@@ -48,7 +80,7 @@
         <div class="windowbar"><div class="dots"><i></i><i></i><i></i></div><span class="windowname">SCREENFILTER / CAMERA STUDIO</span><span class="live">● READY</span></div>
         <div class="product-body"><aside class="rail" aria-hidden="true"><i class="active">◉</i><i>✳</i><i>⌘</i><i>⚙</i></aside>
           <div class="preview-area"><div class="preview-head"><strong>Reaction preview</strong><span>ILLUSTRATIVE UI</span></div>
-            <div class="camera-scene"><div class="face"><div class="hair"></div><div class="eyes"><i></i><i></i></div><div class="mouth"></div></div><div class="reaction">NO WAY 😭</div><span class="scene-tag">EXPRESSION DETECTED · DEMO</span></div>
+            <div class="camera-scene"><div class="face"><img src="assets/open_mouth.jpeg" alt="Example reaction overlay"></div><div class="reaction">NO WAY 😭</div><span class="scene-tag">EXPRESSION DETECTED · DEMO</span></div>
             <div class="preview-footer"><span>FACE TRACKING <b>● DEMO</b></span><span>REACTION OVERLAY <b>ACTIVE</b></span></div>
           </div>
         </div>
@@ -76,7 +108,7 @@
       <div class="demo-shell"><div class="demo-head"><strong>Reaction preview</strong><span>WEBSITE DEMO · NO CAMERA ACCESS</span></div>
         <div class="demo-content"><div class="demo-copy"><div class="eyebrow">TRY THE REACTIONS</div><h3 id="demo-title">The plot thickens.</h3><p id="demo-description">Choose a reaction below to preview the kind of overlay the desktop app can display.</p>
           <div class="reaction-buttons"><button type="button" data-reaction="0" aria-pressed="true">Disbelief</button><button type="button" data-reaction="1" aria-pressed="false">Side-eye</button><button type="button" data-reaction="2" aria-pressed="false">Celebration</button><button type="button" data-reaction="3" aria-pressed="false">Confused</button></div>
-        </div><div class="demo-output"><div class="demo-face"></div><div class="demo-sticker" id="demo-sticker">NO WAY 😭</div><span class="demo-caption">ILLUSTRATIVE PREVIEW · NOT A LIVE CAMERA</span></div></div>
+        </div><div class="demo-output"><div class="demo-face"><img id="demo-image" src="assets/open_mouth.jpeg" alt="Selected reaction overlay"></div><div class="demo-sticker" id="demo-sticker">NO WAY 😭</div><span class="demo-caption">ILLUSTRATIVE PREVIEW · NOT A LIVE CAMERA</span></div></div>
       </div>
     </div></section>
     <section class="download-section" id="download"><div class="wrap">
@@ -96,6 +128,7 @@
     const menu=document.getElementById("menu"),nav=document.getElementById("navlinks");
     menu.addEventListener("click",()=>{const open=nav.classList.toggle("open");menu.setAttribute("aria-expanded",String(open));menu.textContent=open?"×":"☰";});
     nav.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>{nav.classList.remove("open");menu.setAttribute("aria-expanded","false");menu.textContent="☰";}));
+    const images=["open_mouth.jpeg","suspicious.jpeg","heart.jpeg","time_out.jpeg"];
     const reactions=[
       {title:"The plot thickens.",sticker:"NO WAY 😭",description:"The disbelief reaction: for the moment when the story takes a turn you did not see coming."},
       {title:"Noted. Very noted.",sticker:"SIDE EYE 👀",description:"The side-eye reaction: a little skepticism, delivered without saying a word."},
@@ -104,6 +137,7 @@
     ];
     document.querySelectorAll("[data-reaction]").forEach(button=>button.addEventListener("click",()=>{
       const item=reactions[Number(button.dataset.reaction)];
+      document.getElementById("demo-image").src="assets/"+images[Number(button.dataset.reaction)];
       document.querySelectorAll("[data-reaction]").forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
       document.getElementById("demo-title").textContent=item.title;
       document.getElementById("demo-sticker").textContent=item.sticker;

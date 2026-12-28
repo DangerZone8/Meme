@@ -943,10 +943,24 @@ def main():
     ap.add_argument("--calibrate", action="store_true", help="learn your neutral face, save it, and exit")
     ap.add_argument("--no-calibration", action="store_true", help="ignore calibration.json; use the generic baseline")
     ap.add_argument("--no-vcam", action="store_true", help="preview only; don't start the virtual camera")
+    ap.add_argument("--require-vcam", action="store_true", help="exit if the virtual camera cannot start")
+    ap.add_argument("--status-file", help="write desktop controller status as JSON")
     ap.add_argument("--skip-check", action="store_true", help="skip the MediaPipe startup check")
     ap.add_argument("--size", default="1280x720", help="capture size, e.g. 1280x720 or 640x480 (lower = faster)")
     ap.add_argument("--no-flip", action="store_true", help="don't mirror the image")
     args = ap.parse_args()
+
+    def report_status(state, message):
+        if args.status_file:
+            try:
+                temporary = args.status_file + ".tmp"
+                with open(temporary, "w", encoding="utf-8") as status:
+                    json.dump({"state": state, "message": message}, status)
+                os.replace(temporary, args.status_file)
+            except OSError:
+                pass
+
+    report_status("starting", "Opening camera and loading models.")
 
     calib_path = os.path.join(USER_DATA_DIR, CALIB_FILE)
     base = Baseline() if args.no_calibration else Baseline.load(calib_path)
@@ -970,6 +984,8 @@ def main():
             if not ok:
                 break
     if not ok:
+        report_status("error", f"Could not read camera {args.camera}. Check camera permissions or choose another input camera.")
+        cap.release()
         sys.exit(f"Could not read from camera {args.camera}.\n"
                  "  - try --camera 1\n"
                  "  - System Settings > Privacy & Security > Camera: allow your terminal app, then re-run")
@@ -1008,8 +1024,13 @@ def main():
             print(f"Virtual camera: '{vcam.device}' (backend: {vcam.backend})  <- pick OBS Virtual Camera in Zoom / Meet")
         except Exception as e:
             print(f"Virtual camera unavailable ({e}). Preview-only.")
+            if args.require_vcam:
+                report_status("error", "OBS Virtual Camera is unavailable. Install OBS Studio and close OBS before retrying.")
+                cap.release()
+                sys.exit(1)
 
     face_det, score_face_det, hand_det, pose_det = build_detectors(model_paths)
+    report_status("live", "OBS Virtual Camera is publishing." if vcam else "Preview only. No virtual camera output.")
     person_state = {}
     next_person_id = 0
     show_hud = False
