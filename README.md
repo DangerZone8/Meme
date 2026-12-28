@@ -110,3 +110,13 @@ Automated regression tests cover the yawn/finger conflict, alternating
 labels, track loss, stale gesture results, artwork mappings and animation
 caching. Real webcam accuracy still depends on lighting, camera position
 and the person using it.
+
+### Head pose and temporal voting
+
+The [Gesture Meme Cam](https://gesturememecam.vercel.app/) demo uses MediaPipe
+landmarks and temporal voting. ScreenFilter uses its own time-weighted voting
+window to tolerate brief landmark dropouts while rejecting alternating labels.
+It also uses MediaPipe's facial transformation matrix and bilateral eye
+direction to support side-glance detection, with a landmark fallback when
+a transform is unavailable. The demo does not supply a validated accuracy
+benchmark for this desktop camera pipeline.

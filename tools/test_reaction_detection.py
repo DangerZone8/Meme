@@ -8,7 +8,7 @@ import numpy as np
 
 from its_giving_v2 import (Baseline, CueSmoother, PersonalBaseline, POSES, ReactionGate,
                            OverlayLatch, VariantSelector, assign_track_ids, decide, find_asset_file,
-                           load_asset, upward_gaze)
+                           load_asset, upward_gaze, head_pose_angles)
 
 
 class ReactionDetectionTests(unittest.TestCase):
@@ -44,22 +44,50 @@ class ReactionDetectionTests(unittest.TestCase):
         speech = dict(self.neutral, jaw=0.4, z_jaw=5)
         self.assertNotEqual(decide(self.face, [], None, 0, 0, speech)[0], "yawn")
 
-    def test_gate_requires_continuous_cues(self):
+    def test_gate_requires_sustained_evidence_and_resets_after_gap(self):
         gate = ReactionGate()
         self.assertIsNone(gate.update("yawn", 1.0))
-        self.assertIsNone(gate.update(None, 1.4))
-        self.assertIsNone(gate.update("yawn", 1.5))
-        self.assertEqual(gate.update("yawn", 2.2), "yawn")
-        self.assertEqual(gate.update("head_nod", 2.3), "head_nod")
+        self.assertIsNone(gate.update("yawn", 2.0))
+        for i in range(1, 13):
+            self.assertIsNone(gate.update("yawn", 2 + i / 30))
+        self.assertEqual(gate.update("yawn", 2.5), "yawn")
+        self.assertEqual(gate.update("head_nod", 2.53), "head_nod")
 
     def test_confident_reaction_is_fast_but_single_frame_noise_is_rejected(self):
         gate = ReactionGate()
         self.assertIsNone(gate.update("shocked", 1.0, 0.9))
-        self.assertIsNone(gate.update("shocked", 1.03, 0.9))
-        self.assertIsNone(gate.update("shocked", 1.05, 0.9))
-        self.assertEqual(gate.update("shocked", 1.13, 0.9), "shocked")
+        for i in range(1, 4):
+            self.assertIsNone(gate.update("shocked", 1 + i / 30, 0.9))
+        self.assertEqual(gate.update("shocked", 1 + 4 / 30, 0.9), "shocked")
         self.assertIsNone(gate.update("angry", 1.14, 0.9))
         self.assertIsNone(gate.update(None, 1.16))
+
+    def test_vote_tolerates_brief_dropouts_without_accepting_alternation(self):
+        gate = ReactionGate()
+        results = [gate.update(None if i % 7 == 4 else "yawn", 1 + i / 30)
+                   for i in range(35)]
+        self.assertIn("yawn", results)
+        gate = ReactionGate()
+        self.assertNotIn("yawn", [gate.update("yawn" if i % 2 else None, 1 + i / 30)
+                                  for i in range(60)])
+
+    def test_head_pose_matrix_and_invalid_fallback(self):
+        angle = np.radians(25)
+        matrix = np.eye(4)
+        matrix[:3, :3] = [[np.cos(angle), 0, np.sin(angle)], [0, 1, 0],
+                           [-np.sin(angle), 0, np.cos(angle)]]
+        matrix[:3, :3] *= 2
+        yaw, pitch = head_pose_angles(matrix)
+        self.assertAlmostEqual(yaw, 25)
+        self.assertAlmostEqual(pitch, 0)
+        for invalid in (None, np.zeros((4, 4)), np.eye(3), np.full((4, 4), np.nan)):
+            self.assertIsNone(head_pose_angles(invalid))
+
+    def test_side_glance_requires_supporting_pose(self):
+        cues = dict(self.neutral, yaw_deg=12, side_gaze=0.7)
+        self.assertEqual(decide(self.face, [], None, 0, 0, cues)[0], "suspicious")
+        cues["yaw_deg"] = 0
+        self.assertIsNone(decide(self.face, [], None, 0, 0, cues)[0])
 
     def test_yawn_wins_over_finger_near_mouth_and_surprise(self):
         hand = SimpleNamespace(thumb=(150, 150), index=(100, 125), palm=(145, 140),
@@ -70,11 +98,12 @@ class ReactionDetectionTests(unittest.TestCase):
     def test_yawn_sequence_needs_sustained_evidence(self):
         gate, latch = ReactionGate(), OverlayLatch()
         shown = []
-        for t, raw in [(1, "yawn"), (1.1, None), (1.2, "yawn"), (1.4, "yawn"),
-                       (1.6, "yawn"), (1.7, "yawn"), (1.8, None), (1.9, "yawn")]:
-            shown.append(latch.update(raw, gate.update(raw, t), t))
-        self.assertEqual(shown[:5], [None] * 5)
-        self.assertEqual(shown[5:], ["yawn"] * 3)
+        for i in range(25):
+            now = 1 + i / 30
+            raw = None if i == 5 else "yawn"
+            shown.append(latch.update(raw, gate.update(raw, now), now))
+        self.assertEqual(shown[:13], [None] * 13)
+        self.assertIn("yawn", shown[13:])
 
     def test_alternating_labels_do_not_flash(self):
         gate, latch = ReactionGate(), OverlayLatch()

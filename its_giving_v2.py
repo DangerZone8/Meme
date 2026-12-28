@@ -12,7 +12,7 @@ Seven seconds of calibration; see README.md.
 Keys:  q quit   d toggle HUD   c recalibrate   1-9 0 - = [ ] force-show a pose
 """
 import argparse
-from collections import OrderedDict
+from collections import OrderedDict, deque
 import functools
 import json
 import os
@@ -54,19 +54,36 @@ REACTION_DELAY = {
 
 
 class ReactionGate:
-    """Require a continuous cue for a time interval, independent of frame rate."""
+    """Confirm cues using recent time-weighted evidence, tolerating brief dropouts."""
 
     def __init__(self):
-        self.candidate = None
-        self.since = 0.0
+        self.samples = deque()
+        self.previous = None
+        self.when = None
 
     def update(self, raw, now, confidence=0.0):
-        if raw != self.candidate:
-            self.candidate, self.since = raw, now
-        delay = REACTION_DELAY.get(raw, 0.16)
-        if raw not in REACTION_DELAY and confidence >= 0.75:
-            delay = 0.12
-        if raw and now - self.since >= delay:
+        if self.when is not None:
+            dt = now - self.when
+            if dt <= 0 or dt > 0.15:
+                self.samples.clear()
+            else:
+                self.samples.append((self.when, now, self.previous))
+        self.previous, self.when = raw, now
+        while self.samples and self.samples[0][1] <= now - 1.0:
+            self.samples.popleft()
+        if not raw:
+            return None
+        delay = REACTION_DELAY.get(raw, 0.12 if confidence >= 0.75 else 0.16)
+        if delay == 0:
+            return raw
+        cutoff = now - max(0.24, delay * 1.7)
+        support = total = 0.0
+        for start, end, label in self.samples:
+            duration = max(0.0, end - max(start, cutoff))
+            total += duration
+            if label == raw:
+                support += duration
+        if support + 1e-9 >= delay and total and support / total >= 0.68:
             return raw
         return None
 
@@ -237,7 +254,8 @@ def preflight(model_path):
 def build_detectors(model_paths):
     face = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(
         base_options=mp_tasks.BaseOptions(model_asset_path=model_paths["face_landmarker.task"]),
-        running_mode=vision.RunningMode.VIDEO, num_faces=8, output_face_blendshapes=True))
+        running_mode=vision.RunningMode.VIDEO, num_faces=8, output_face_blendshapes=True,
+        output_facial_transformation_matrixes=True))
     # FaceLandmarker does not expose its internal detector score. Run the lightweight
     # FaceDetector alongside it so the HUD can show a real detector confidence.
     score_face = vision.FaceDetector.create_from_options(vision.FaceDetectorOptions(
@@ -691,8 +709,30 @@ def upward_gaze(points, face_width):
     return min(scores)
 
 
+def head_pose_angles(matrix):
+    """Extract yaw and pitch from a MediaPipe face transform in degrees."""
+    if matrix is None:
+        return None
+    try:
+        transform = np.asarray(matrix, dtype=float)
+        if transform.shape != (4, 4) or not np.isfinite(transform).all():
+            return None
+        rotation = transform[:3, :3]
+        if abs(np.linalg.det(rotation)) < 1e-6:
+            return None
+        u, _, vt = np.linalg.svd(rotation)
+        rotation = u @ vt
+        if np.linalg.det(rotation) < 0:
+            return None
+        yaw = np.degrees(np.arctan2(rotation[0, 2], rotation[2, 2]))
+        pitch = np.degrees(np.arctan2(-rotation[1, 2], np.hypot(rotation[0, 2], rotation[2, 2])))
+        return float(yaw), float(pitch)
+    except (ValueError, TypeError, np.linalg.LinAlgError):
+        return None
+
+
 class Face:
-    def __init__(self, lms, blendshapes, W, H):
+    def __init__(self, lms, blendshapes, W, H, transform=None):
         p = np.array([[l.x * W, l.y * H] for l in lms], np.float32)
         self.pts = p
         x0, y0 = p.min(0)
@@ -709,6 +749,7 @@ class Face:
         self.roll = float(np.degrees(np.arctan2(p[263][1] - p[33][1], p[263][0] - p[33][0])))
         cl, cr = p[234], p[454]
         self.turn_signed = float((self.nose[0] - cl[0]) / max(cr[0] - cl[0], 1e-3) - 0.5)
+        self.pose_angles = head_pose_angles(transform)
         self.bs = {c.category_name: c.score for c in (blendshapes or [])}
 
     def b(self, name):
@@ -996,6 +1037,9 @@ def measure(face, base):
         "squint": max(pair("eyeSquint"), pair("eyeBlink")),
         "z_squint": max(zpair("eyeSquint"), zpair("eyeBlink")),
         "turn": abs(face.turn_signed - base.neutral_turn),
+        "yaw_deg": abs(face.pose_angles[0]) if getattr(face, "pose_angles", None) is not None else -1.0,
+        "side_gaze": max(min(face.b("eyeLookInLeft"), face.b("eyeLookOutRight")),
+                         min(face.b("eyeLookOutLeft"), face.b("eyeLookInRight"))),
         "smile": pair("mouthSmile"),
         "pucker": face.b("mouthPucker"),
         "eyes_wide": pair("eyeWide"),
@@ -1137,7 +1181,10 @@ def decide(face, hands, body, tongue, gesture, m):
         points_away = (hand.index[0] - face.nose[0]) * dx > 0
         if hand.pointing and abs(dx) > 0.45 * fw and abs(dy) < 0.35 * fw and points_away:
             return "talking_to_wall", d
-    if m["turn"] > T["head_turn"] and over("squint", m, "z_squint", "squint"):
+    yaw = m.get("yaw_deg", -1.0)
+    turned = yaw >= 17 if yaw >= 0 else m["turn"] > T["head_turn"]
+    side_glance = yaw >= 10 and m.get("side_gaze", 0) >= 0.60
+    if (turned and over("squint", m, "z_squint", "squint")) or side_glance:
         return "suspicious", d
     return None, d
 
@@ -1372,7 +1419,8 @@ def main():
             mp_img = inference_image(frame)
             fr = face_det.detect_for_video(mp_img, ts)
             faces = [
-                Face(landmarks, fr.face_blendshapes[i] if i < len(fr.face_blendshapes) else None, W, H)
+                Face(landmarks, fr.face_blendshapes[i] if i < len(fr.face_blendshapes) else None, W, H,
+                     fr.facial_transformation_matrixes[i] if i < len(fr.facial_transformation_matrixes) else None)
                 for i, landmarks in enumerate(fr.face_landmarks)
             ]
             detector_count = 0
