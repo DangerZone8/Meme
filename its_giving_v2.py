@@ -12,11 +12,13 @@ Seven seconds of calibration; see README.md.
 Keys:  q quit   d toggle HUD   c recalibrate   1-9 0 - = [ ] force-show a pose
 """
 import argparse
+import functools
 import json
 import os
 import platform
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 
@@ -33,7 +35,7 @@ POSES = ["time_out", "heart", "cover_nose", "crashing_out", "dance", "nose_close
 TEST_KEYS = "1234567890-=[]"
 
 FACE_SCALE = 2.0
-HOLD_FRAMES = 8
+HOLD_SECONDS = 0.4
 # Trigger on the first confident frame. Assets are preloaded at startup, so
 # reaction changes never wait for disk access.
 # Expression matches can react on the first frame. Spatial hand/body gestures
@@ -517,35 +519,49 @@ def smooth_face_geometry(face, state, now):
     state["render_time"] = now
     return SimpleNamespace(center=tuple(current[:2]), w=current[2], h=current[3], roll=current[4])
 
+@functools.lru_cache(maxsize=16)
+def gamma_table(step):
+    gamma = 1.0 + step * 0.05
+    return np.array([min(255, round(((i / 255.0) ** (1.0 / gamma)) * 255))
+                     for i in range(256)], dtype=np.uint8)
+
+
 def enhance_camera_frame(frame):
     """Adaptive cleanup for dim, low-contrast or mildly soft webcam frames."""
     if frame is None or frame.size == 0:
         return frame
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    # Estimate lighting on a thumbnail to avoid full-HD analysis every frame.
+    height, width = frame.shape[:2]
+    sample = cv2.resize(frame, (min(320, width), max(1, round(height * min(320, width) / width))),
+                        interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(sample, cv2.COLOR_BGR2GRAY)
     brightness = float(np.mean(gray))
     contrast = float(np.std(gray))
-    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     result = frame
 
     # Lift underexposed frames without aggressively washing out normal lighting.
     if brightness < 92:
-        gamma = 1.0 + min(0.55, (92.0 - brightness) / 150.0)
-        lut = np.array([min(255, round(((i / 255.0) ** (1.0 / gamma)) * 255))
-                        for i in range(256)], dtype=np.uint8)
-        result = cv2.LUT(result, lut)
+        step = max(1, min(11, round(min(0.55, (92.0 - brightness) / 150.0) / 0.05)))
+        result = cv2.LUT(result, gamma_table(step))
 
     # Local contrast enhancement helps faces remain separable in haze or flat lighting.
-    if contrast < 48:
+    if contrast < 28 and brightness > 35:
         lab = cv2.cvtColor(result, cv2.COLOR_BGR2LAB)
         light, a, b = cv2.split(lab)
         light = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8)).apply(light)
         result = cv2.cvtColor(cv2.merge((light, a, b)), cv2.COLOR_LAB2BGR)
 
-    # Mild edge recovery for slightly soft lenses; skip very noisy/dark frames.
-    if sharpness < 85 and brightness > 35 and contrast > 10:
-        softened = cv2.GaussianBlur(result, (0, 0), 1.0)
-        result = cv2.addWeighted(result, 1.35, softened, -0.35, 0)
     return result
+
+
+def inference_image(frame, max_width=640):
+    """Build a smaller RGB image while retaining normalized landmark coordinates."""
+    height, width = frame.shape[:2]
+    if width > max_width:
+        frame = cv2.resize(frame, (max_width, max(1, round(height * max_width / width))),
+                           interpolation=cv2.INTER_AREA)
+    return mp.Image(image_format=mp.ImageFormat.SRGB,
+                    data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
 
 def dist(a, b):
@@ -599,6 +615,109 @@ class Body:
         self.seen = min(vis) > 0.5
         shoulder_y = float(self.shoulders[:, 1].mean())
         self.elbows_up = self.seen and bool((self.elbows[:, 1] < shoulder_y).all())
+
+class GestureTracker:
+    """Run slower gesture models on the newest frame without blocking face rendering."""
+
+    def __init__(self, hand_detector, pose_detector, width, height):
+        self.hand_detector = hand_detector
+        self.pose_detector = pose_detector
+        self.width, self.height = width, height
+        self.condition = threading.Condition()
+        self.latest = None
+        self.sequence = 0
+        self.closed = False
+        self.hands, self.bodies = [], []
+        self.hand_time = self.pose_time = 0.0
+        self.thread = threading.Thread(target=self._run, name="gesture-tracker", daemon=True)
+        self.thread.start()
+
+    def submit(self, image, timestamp):
+        with self.condition:
+            self.latest = (image, timestamp)
+            self.sequence += 1
+            self.condition.notify()
+
+    def results(self):
+        with self.condition:
+            now = time.monotonic()
+            return (self.hands if now - self.hand_time < 0.5 else [],
+                    self.bodies if now - self.pose_time < 0.5 else [])
+
+    def _run(self):
+        seen = 0
+        next_hand = next_pose = 0.0
+        try:
+            while True:
+                with self.condition:
+                    self.condition.wait_for(lambda: self.closed or self.sequence != seen)
+                    if self.closed:
+                        return
+                    seen = self.sequence
+                    image, timestamp = self.latest
+                now = time.monotonic()
+                if now >= next_hand:
+                    result = self.hand_detector.detect_for_video(image, timestamp)
+                    hands = [Hand(points, self.width, self.height) for points in result.hand_landmarks]
+                    with self.condition:
+                        self.hands, self.hand_time = hands, time.monotonic()
+                    next_hand = time.monotonic() + 0.08
+                if now >= next_pose:
+                    result = self.pose_detector.detect_for_video(image, timestamp)
+                    bodies = [Body(points, self.width, self.height) for points in result.pose_landmarks]
+                    with self.condition:
+                        self.bodies, self.pose_time = bodies, time.monotonic()
+                    next_pose = time.monotonic() + 0.15
+        except Exception as error:
+            print(f"Gesture tracking stopped: {error}")
+        finally:
+            self.hand_detector.close()
+            self.pose_detector.close()
+
+    def stop(self):
+        with self.condition:
+            self.closed = True
+            self.condition.notify_all()
+        self.thread.join()
+
+
+class VirtualCameraPublisher:
+    """Send the newest completed frame at the camera's requested cadence."""
+
+    def __init__(self, camera):
+        self.camera = camera
+        self.condition = threading.Condition()
+        self.frame = None
+        self.closed = False
+        self.error = None
+        self.thread = threading.Thread(target=self._run, name="virtual-camera", daemon=True)
+        self.thread.start()
+
+    def publish(self, frame):
+        # The render loop does not modify a frame after publishing it.
+        with self.condition:
+            self.frame = frame
+            self.condition.notify()
+
+    def _run(self):
+        try:
+            while True:
+                with self.condition:
+                    self.condition.wait_for(lambda: self.closed or self.frame is not None)
+                    if self.closed:
+                        return
+                    frame = self.frame
+                self.camera.send(frame)
+                self.camera.sleep_until_next_frame()
+        except Exception as error:
+            self.error = error
+
+    def stop(self):
+        with self.condition:
+            self.closed = True
+            self.condition.notify_all()
+        self.thread.join()
+
 
 def assign_track_ids(faces, person_state, next_id):
     """Match faces to prior-frame centers so reactions stay with people as they move."""
@@ -677,11 +796,12 @@ class Motion:
     def __init__(self):
         self.prev, self.energy, self.fw = [], 0.0, 200.0
         self.prev_face = None
+        self.face_sample_time = None
         self.prev_body = None
         self.prev_clap_distance = None
         self.nod = self.shake = self.shrug = self.clap = False
 
-    def update(self, hands, face, body=None):
+    def update(self, hands, face, body=None, now=None):
         if face is not None:
             self.fw = max(face.w, 1.0)
         cur = [h.palm for h in hands]
@@ -701,15 +821,17 @@ class Motion:
                 speed = max(moved) / self.fw
         self.energy = 0.72 * self.energy + 0.28 * speed
         self.nod = self.shake = self.shrug = self.clap = False
-        if face is not None and self.prev_face is not None:
+        sample_due = now is None or self.face_sample_time is None or now - self.face_sample_time >= 0.08
+        if face is not None and self.prev_face is not None and sample_due:
             dx = (face.center[0] - self.prev_face[0]) / self.fw
             dy = (face.center[1] - self.prev_face[1]) / self.fw
             # Raise the dead-zone to avoid camera/landmark jitter being read as
             # deliberate head movement. Dominant-axis check rejects diagonals.
             self.nod = abs(dy) > 0.055 and abs(dy) > abs(dx) * 1.35
             self.shake = abs(dx) > 0.060 and abs(dx) > abs(dy) * 1.35
-        if face is not None:
+        if face is not None and sample_due:
             self.prev_face = face.center
+            self.face_sample_time = now
         if body is not None and body.seen and face is not None:
             shoulders_y = float(body.shoulders[:, 1].mean())
             relative = (face.center[1] - shoulders_y) / self.fw
@@ -938,6 +1060,7 @@ def draw_hud(img, shown, raw, d, face, hands, body, base, person_id, face_count,
 
 
 def main():
+    cv2.setNumThreads(1)
     ap = argparse.ArgumentParser()
     ap.add_argument("--camera", type=int, default=0, help="webcam index (try 1 if 0 is your iPhone)")
     ap.add_argument("--calibrate", action="store_true", help="learn your neutral face, save it, and exit")
@@ -972,6 +1095,8 @@ def main():
         preflight(model_paths["face_landmarker.task"])
 
     cap = cv2.VideoCapture(args.camera)
+    if cap.isOpened():
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
     if cap.isOpened() and "x" in args.size:
         w, h = args.size.lower().split("x")
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, int(w))
@@ -1034,6 +1159,8 @@ def main():
             print("Continuing with local preview only.")
 
     face_det, score_face_det, hand_det, pose_det = build_detectors(model_paths)
+    gestures = GestureTracker(hand_det, pose_det, W, H)
+    publisher = VirtualCameraPublisher(vcam) if vcam else None
     report_status("live", "OBS Virtual Camera is publishing." if vcam else "Preview only. No virtual camera output.")
     person_state = {}
     next_person_id = 0
@@ -1044,6 +1171,9 @@ def main():
 
     try:
         while True:
+            if publisher and publisher.error:
+                report_status("error", f"Virtual camera output stopped: {publisher.error}")
+                break
             ok, frame = cap.read()
             if not ok:
                 print("Camera stopped returning frames.")
@@ -1055,20 +1185,27 @@ def main():
             frame = enhance_camera_frame(frame)
 
             ts = clock.next()
-            mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+            mp_img = inference_image(frame)
             fr = face_det.detect_for_video(mp_img, ts)
-            hr = hand_det.detect_for_video(mp_img, ts)
-            pr = pose_det.detect_for_video(mp_img, ts)
             faces = [
                 Face(landmarks, fr.face_blendshapes[i] if i < len(fr.face_blendshapes) else None, W, H)
                 for i, landmarks in enumerate(fr.face_landmarks)
             ]
-            score_result = score_face_det.detect_for_video(mp_img, ts)
-            detector_count = match_face_confidences(faces, score_result.detections, W, H)
+            detector_count = 0
+            score_result = None
+            if show_hud:
+                # Detector boxes are in input pixels, so use the full-sized image for the HUD.
+                hud_img = mp.Image(image_format=mp.ImageFormat.SRGB,
+                                   data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                score_result = score_face_det.detect_for_video(hud_img, ts)
+                detector_count = match_face_confidences(faces, score_result.detections, W, H)
             # Stable left-to-right ordering keeps each person's state independent in a frame.
             faces.sort(key=lambda item: item.center[0])
-            all_hands = [Hand(h, W, H) for h in hr.hand_landmarks]
-            all_bodies = [Body(p, W, H) for p in pr.pose_landmarks]
+            if faces:
+                gestures.submit(mp_img, ts)
+                all_hands, all_bodies = gestures.results()
+            else:
+                all_hands, all_bodies = [], []
             now = time.monotonic()
             face_ids, next_person_id = assign_track_ids(faces, person_state, next_person_id)
             people = associate_people(faces, all_hands, all_bodies)
@@ -1078,14 +1215,14 @@ def main():
                 # dictionary keys and must never be used as list indexes.
 
                 state = person_state.setdefault(person_id, {
-                    "motion": Motion(), "shown": None, "hold": 0,
+                    "motion": Motion(), "shown": None, "hold_until": 0.0,
                     "arm": {pose: 0 for pose in POSES}, "shown_since": now,
                     "center": face.center,
                 })
                 state["center"] = face.center
                 m = measure(face, base)
                 tongue = tongue_score(frame, face, hands, over("tongue_jaw", m, "z_jaw", "jaw"))
-                gesture = state["motion"].update(hands, face, body)
+                gesture = state["motion"].update(hands, face, body, now)
                 motion = state["motion"]
                 if motion.clap:
                     raw = "clapping"
@@ -1117,9 +1254,9 @@ def main():
                 if fired:
                     if fired != state["shown"]:
                         state["shown_since"] = now
-                    state["shown"], state["hold"] = fired, HOLD_FRAMES
-                elif state["hold"] > 0:
-                    state["hold"] -= 1
+                    state["shown"], state["hold_until"] = fired, now + HOLD_SECONDS
+                elif now < state.get("hold_until", 0.0):
+                    pass
                 else:
                     state["shown"] = None
                     state.pop("render_geometry", None)
@@ -1128,7 +1265,8 @@ def main():
                 if state["shown"]:
                     asset = assets[state["shown"]]
                     idx = asset.frame_at(int((now - state["shown_since"]) * 1000))
-                    sprite = asset.scaled(idx, max(8, int(face.h * 1.30)))
+                    # Quantization avoids resizing again for every landmark jitter.
+                    sprite = asset.scaled(idx, max(16, round(face.h * 1.30 / 16) * 16))
                     render_face = smooth_face_geometry(face, state, now)
                     replace_face(frame, sprite, render_face, scale=1.24)
                 shown_items.append((person_id, state["shown"], raw, dbg, face, hands, body))
@@ -1152,9 +1290,8 @@ def main():
 
             # OBS receives only the clean processed camera frame. Diagnostic
             # landmarks/dots are drawn on a separate preview copy, never output.
-            if vcam:
-                vcam.send(frame)
-                vcam.sleep_until_next_frame()
+            if publisher:
+                publisher.publish(frame)
 
             cv2.imshow(window, preview)
             key = cv2.waitKey(1) & 0xFF
@@ -1178,11 +1315,12 @@ def main():
             elif 0 < key < 256 and chr(key) in TEST_KEYS:
                 forced, forced_until = POSES[TEST_KEYS.index(chr(key))], now + 2.0
     finally:
+        if publisher:
+            publisher.stop()
+        gestures.stop()
         cap.release()
         face_det.close()
         score_face_det.close()
-        hand_det.close()
-        pose_det.close()
         if vcam:
             vcam.close()
         cv2.destroyAllWindows()

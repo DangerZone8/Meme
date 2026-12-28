@@ -94,12 +94,12 @@ class RepositoryContractTests(unittest.TestCase):
 
     def test_obs_virtual_camera_receives_clean_frame_without_hud_dots(self):
         engine = read("its_giving_v2.py")
-        send_at = engine.index("vcam.send(frame)")
+        send_at = engine.index("publisher.publish(frame)")
         preview_at = engine.index("cv2.imshow(window, preview)", send_at)
         hud_at = engine.index("draw_hud(preview")
         self.assertLess(hud_at, send_at)
         self.assertLess(send_at, preview_at)
-        self.assertIn("vcam.send(frame)", engine)
+        self.assertIn("self.camera.send(frame)", engine)
         self.assertIn("preview = frame.copy()", engine)
         self.assertIn("Diagnostic", engine)
 
