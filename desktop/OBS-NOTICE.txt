@@ -1,0 +1,12 @@
+OBS Studio 33.0.3
+Copyright the OBS Project contributors.
+Distributed as the unmodified official Windows installer.
+OBS Studio is licensed under the GNU General Public License. See OBS-COPYING.txt
+and the notices included with OBS Studio.
+
+Corresponding upstream source and build instructions:
+https://github.com/obsproject/obs-studio/tree/33.0.3
+Official release and source archives:
+https://github.com/obsproject/obs-studio/releases/tag/33.0.3
+
+ScreenFilter is an independent application. OBS Project does not endorse it.

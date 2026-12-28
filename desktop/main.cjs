@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -39,6 +39,28 @@ function executablePath() {
   return app.isPackaged
     ? path.join(process.resourcesPath, "ItsGiving.exe")
     : path.resolve(__dirname, "resources", "ItsGiving.exe");
+}
+function obsInstallerPath() {
+  const directory = app.isPackaged
+    ? path.join(process.resourcesPath, "obs")
+    : path.join(__dirname, "resources", "obs");
+  return path.join(directory, "OBS-Studio-33.0.3-Windows-x64-Installer.exe");
+}
+async function installObs() {
+  if (worker) return { ok: false, message: "Stop the camera before installing OBS Studio." };
+  const installer = obsInstallerPath();
+  if (!fs.existsSync(installer)) return { ok: false, message: "Bundled OBS installer is missing. Rebuild the desktop app." };
+  const answer = await dialog.showMessageBox(win, {
+    type: "question", buttons: ["Open OBS installer", "Cancel"], defaultId: 0, cancelId: 1,
+    title: "Set up OBS Studio",
+    message: "Install OBS Studio and its virtual camera?",
+    detail: "ScreenFilter includes the official OBS Studio 33.0.3 installer. Windows may ask for administrator approval. Complete the installer, then close OBS Studio before starting the reaction camera."
+  });
+  if (answer.response !== 0) return { ok: false, message: "OBS installation canceled." };
+  const error = await shell.openPath(installer);
+  return error
+    ? { ok: false, message: "Could not open OBS installer: " + error }
+    : { ok: true, message: "OBS installer opened. Finish setup, close OBS Studio, then start the camera." };
 }
 function startEngine(options = {}) {
   if (worker) return { ok: false, message: "Camera is already running or starting." };
@@ -104,11 +126,12 @@ app.whenReady().then(() => {
   ipcMain.handle("engine:start", (_event, options) => startEngine(options));
   ipcMain.handle("engine:stop", () => stopEngine());
   ipcMain.handle("engine:status", () => ({ phase, callOutput, logs: workerLog }));
+  ipcMain.handle("app:install-obs", () => installObs());
   ipcMain.handle("app:obs-help", async () => {
     await dialog.showMessageBox(win, {
       type: "info", title: "Video call setup",
       message: "Set up OBS Virtual Camera",
-      detail: "Install OBS Studio to register OBS Virtual Camera. Close OBS, then enable Video call output and start ScreenFilter. In your call app, choose OBS Virtual Camera in its camera settings. Apps must support virtual cameras. ScreenFilter cannot change another app's camera selection."
+      detail: "Use Install OBS Studio in Camera control for the bundled installer. Close OBS after setup, then enable Video call output and start ScreenFilter. In your call app, choose OBS Virtual Camera in its camera settings. Apps must support virtual cameras."
     });
   });
   createWindow();

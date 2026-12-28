@@ -31,6 +31,7 @@ function fixture() {
     stop: async () => ({ ok: true, message: "Stopping" }),
     status: async () => ({ phase: "stopped", logs: [] }),
     obsHelp: async () => {},
+    installObs: async () => ({ ok: true, message: "OBS installer opened." }),
     onState: fn => { onState = fn; },
     onLog: () => {}
   };
@@ -63,4 +64,13 @@ test("preview mode and startup failures are visible", async () => {
   app.emit({ phase: "error", message: "OBS Virtual Camera is unavailable." });
   assert.equal(app.element("output-status").classList.contains("error"), true);
   assert.equal(app.element("start").disabled, false);
+});
+
+test("bundled OBS setup reports its result", async () => {
+  const app = fixture();
+  await Promise.resolve();
+  await app.element("install-obs").fire("click");
+  assert.match(app.element("output-status").textContent, /installer opened/);
+  app.emit({ phase: "live", message: "Publishing" });
+  assert.equal(app.element("install-obs").disabled, true);
 });

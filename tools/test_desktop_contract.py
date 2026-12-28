@@ -39,6 +39,7 @@ class RepositoryContractTests(unittest.TestCase):
             {"from": "resources/ItsGiving.exe", "to": "ItsGiving.exe"},
             build["extraResources"],
         )
+        self.assertIn({"from": "resources/obs", "to": "obs"}, build["extraResources"])
         self.assertIn("dist:win", self.package["scripts"])
         self.assertIn("assets/**", build["files"])
 
@@ -48,12 +49,13 @@ class RepositoryContractTests(unittest.TestCase):
             'stop: () => ipcRenderer.invoke("engine:stop")',
             'status: () => ipcRenderer.invoke("engine:status")',
             'obsHelp: () => ipcRenderer.invoke("app:obs-help")',
+            'installObs: () => ipcRenderer.invoke("app:install-obs")',
         }
         for declaration in exposed_methods:
             self.assertIn(declaration, self.preload)
-        for channel in ("engine:start", "engine:stop", "engine:status", "app:obs-help"):
+        for channel in ("engine:start", "engine:stop", "engine:status", "app:obs-help", "app:install-obs"):
             self.assertIn(f'ipcMain.handle("{channel}"', self.main)
-        for method in ("start", "stop", "status", "obsHelp", "onState", "onLog"):
+        for method in ("start", "stop", "status", "obsHelp", "installObs", "onState", "onLog"):
             self.assertIn(f"window.itsGiving.{method}", self.renderer)
         self.assertIn('ipcRenderer.on("app:state"', self.preload)
         self.assertIn('ipcRenderer.on("app:log"', self.preload)
@@ -61,7 +63,7 @@ class RepositoryContractTests(unittest.TestCase):
     def test_controller_html_contains_every_renderer_target(self):
         ids = set(re.findall('id="([^"]+)"', self.html))
         self.assertTrue({"status", "camera", "size", "start", "stop", "obs", "logs",
-                         "call-output", "output-status"}.issubset(ids))
+                         "call-output", "output-status", "install-obs"}.issubset(ids))
         self.assertIn("ScreenFilter", self.html)
         self.assertIn("assets/screenfilter-mark.svg", self.html)
         self.assertIn("up to 8 faces", self.html)

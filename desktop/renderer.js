@@ -12,6 +12,7 @@ function state(value) {
   $("start").disabled = busy;
   $("stop").disabled = !busy || value.phase === "stopping";
   $("call-output").disabled = busy;
+  $("install-obs").disabled = busy;
   $("camera").disabled = busy;
   $("size").disabled = busy;
   const status = $("output-status");
@@ -42,6 +43,14 @@ $("stop").addEventListener("click", async () => {
   log(result.message);
 });
 $("obs").addEventListener("click", () => window.itsGiving.obsHelp());
+$("install-obs").addEventListener("click", async () => {
+  try {
+    const result = await window.itsGiving.installObs();
+    $("output-status").textContent = result.message;
+    $("output-status").classList.toggle("error", !result.ok);
+    log(result.message);
+  } catch (error) { log("OBS setup: " + error.message); }
+});
 window.itsGiving.onState(state);
 window.itsGiving.onLog(log);
 window.itsGiving.status().then(value => {

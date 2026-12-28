@@ -4,6 +4,13 @@ Electron provides the desktop controller. The Python/MediaPipe engine remains re
 
 ## Windows build
 
+The portable package includes the official OBS Studio installer and its license
+notices. Run `./scripts/bundle_obs.ps1` from the repository root before
+packaging locally. This downloads the pinned installer and verifies its SHA-256.
+The installer adds OBS Studio to Windows with normal administrator consent.
+The full OBS interface remains separate. ScreenFilter uses its registered
+virtual camera directly.
+
 The repository's **Windows portable app CI** workflow builds the Python engine first, copies it into `desktop/resources/ItsGiving.exe`, and packages the Electron app with electron-builder. The portable executable is emitted under `desktop/dist/` and uploaded as the `ItsGiving-Electron-Portable-Windows-v0.3.0` Actions artifact.
 
 For a local build, first create the engine executable at the repository root:
@@ -21,7 +28,7 @@ The desktop shell launches the engine as a child process and terminates it when 
 
 ## OBS Virtual Camera
 
-The engine connects directly to `OBS Virtual Camera` using the OBS backend in `pyvirtualcam`. Install OBS Studio once to register that device, then **close OBS before starting It's Giving**. Select **OBS Virtual Camera** in Zoom, Google Meet, Teams, or Discord. Do not also start OBS's own Virtual Camera output while the engine is using the device; both would compete for the same endpoint.
+The engine connects directly to `OBS Virtual Camera` using the OBS backend in `pyvirtualcam`. Use **Install OBS Studio** in Camera control to run the bundled official installer once, then **close OBS before starting ScreenFilter**. Enable **Video call output**, start the camera, and select **OBS Virtual Camera** in Zoom, Google Meet, Teams, or Discord. Do not also start OBS's own Virtual Camera output while the engine is using the device.
 
 In Camera control, enable **Video call output** and press **Start camera**. The status shows when publishing starts or when the virtual camera is unavailable. Stop the camera before changing output mode. Turn the switch off for a local preview. Each calling app must support virtual cameras and must be configured to use OBS Virtual Camera in its own settings.
 
