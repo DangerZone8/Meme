@@ -528,6 +528,110 @@ def find_asset_file(pose):
     return None
 
 
+MEME_CAPTIONS = {
+    "time_out": ("ME TRYING TO KEEP IT TOGETHER", "IT IS TIME FOR A BREAK"),
+    "heart": ("WHEN THE VIBE IS RIGHT", "OKAY THAT WAS ACTUALLY SWEET"),
+    "cover_nose": ("WHEN THE DRAMA GETS TOO REAL", "I CANNOT WATCH THIS"),
+    "crashing_out": ("ONE MORE MINOR INCONVENIENCE", "MY LAST TWO BRAIN CELLS"),
+    "dance": ("WHEN THE SONG FINALLY HITS", "ME CELEBRATING THE SMALLEST WIN"),
+    "nose_closed": ("WHEN SOMEONE SAYS IT SMELLS FINE", "NOPE. ABSOLUTELY NOT"),
+    "flirty": ("WELL HELLO THERE", "DID IT JUST GET WARM IN HERE"),
+    "hand_up": ("I HAVE A QUESTION", "PICK ME. I KNOW THIS ONE"),
+    "tongue_out": ("CAUGHT BEING SILLY", "PROFESSIONAL NONSENSE"),
+    "open_mouth": ("WAIT. WHAT JUST HAPPENED", "DID EVERYONE ELSE SEE THAT"),
+    "disgusted": ("RESPECTFULLY, NO THANKS", "THAT IS A HARD PASS"),
+    "talking_to_wall": ("ME EXPLAINING IT FOR THE FIFTH TIME", "THE WALL IS LISTENING"),
+    "suspicious": ("THAT STORY IS NOT ADDING UP", "I AM WATCHING YOU"),
+    "spin": ("BUFFERING MY NEXT THOUGHT", "SPINNING UP A RESPONSE"),
+    "shocked": ("WELL THAT ESCALATED", "I WAS NOT READY FOR THAT"),
+    "laughing": ("I AM TRYING TO BE QUIET", "THAT WAS WAY TOO FUNNY"),
+    "crying": ("IT IS FINE. EVERYTHING IS FINE", "SOMEONE PASS THE SNACKS"),
+    "confused": ("I NEED THE GROUP CHAT SUMMARY", "PLEASE EXPLAIN LIKE I AM FIVE"),
+    "facepalm": ("I CANNOT BELIEVE I DID THAT", "THAT ONE IS ON ME"),
+    "clapping": ("OKAY. THAT DESERVES APPLAUSE", "WELL PLAYED"),
+    "head_nod": ("YES. EXACTLY THAT", "FINALLY SOMEONE GETS IT"),
+    "head_shake": ("ABSOLUTELY NOT", "WE ARE NOT DOING THAT"),
+    "shrug": ("IT IS WHAT IT IS", "YOUR GUESS IS AS GOOD AS MINE"),
+    "arms_up": ("WE TAKE THOSE WINS", "LET US GOOO"),
+    "angry": ("I WOULD LIKE TO SPEAK TO THE MANAGER", "THIS IS NOT THE PLAN"),
+    "wink": ("I SAW THAT", "SAY LESS"),
+    "smirk": ("I KNOW SOMETHING YOU DO NOT", "WELL WELL WELL"),
+    "yawn": ("THIS MEETING COULD HAVE BEEN AN EMAIL", "MY BRAIN HAS LEFT THE CHAT"),
+    "pout": ("FINE. I WILL WAIT", "SOMEONE GET ME A SNACK"),
+    "eye_roll": ("AND HERE WE GO AGAIN", "THAT IS SO HELPFUL. THANKS"),
+    "cheek_puff": ("HOLDING IN MY COMMENT", "I WILL KEEP THAT TO MYSELF"),
+    "grin": ("THAT WENT BETTER THAN EXPECTED", "TRYING NOT TO LOOK TOO PLEASED"),
+    "silly": ("NO THOUGHTS. JUST VIBES", "I AM BEING COMPLETELY NORMAL"),
+    "annoyed": ("A SMALL REQUEST. THEY SAID", "MY PATIENCE HAS LEFT THE CHAT"),
+    "worried": ("I HAVE A BAD FEELING ABOUT THIS", "LET US NOT PANIC YET"),
+    "delighted": ("THIS IS THE BEST NEWS", "TODAY IS A GOOD DAY"),
+}
+
+
+def render_meme_card(asset, caption, width=384):
+    """Create a transparent reaction sticker with a readable meme caption."""
+    from PIL import Image, ImageDraw, ImageFont
+    frame = asset.frames[0]
+    h, w = frame.shape[:2]
+    scale = min(width / max(w, 1), 1.0)
+    image = Image.fromarray(cv2.cvtColor(
+        cv2.resize(frame, (max(1, round(w * scale)), max(1, round(h * scale))),
+                   interpolation=cv2.INTER_AREA) if scale < 1 else frame,
+        cv2.COLOR_BGRA2RGBA))
+    padding = max(8, round(image.width * 0.05))
+    font_size = max(12, round(image.width * 0.105))
+    font = None
+    for font_path in (
+        os.path.join(RESOURCE_DIR, "assets", "DejaVuSans-Bold.ttf"),
+        os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "arialbd.ttf"),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ):
+        if os.path.isfile(font_path):
+            font = ImageFont.truetype(font_path, font_size)
+            break
+    draw = ImageDraw.Draw(image)
+    if font:
+        words, lines, line = caption.split(), [], ""
+        max_width = image.width - 2 * padding
+        for word in words:
+            trial = f"{line} {word}".strip()
+            if draw.textbbox((0, 0), trial, font=font, stroke_width=2)[2] <= max_width:
+                line = trial
+            else:
+                if line:
+                    lines.append(line)
+                line = word
+        if line:
+            lines.append(line)
+        line_height = font_size + 4
+        caption_h = line_height * len(lines) + 2 * padding
+        card = Image.new("RGBA", (image.width, image.height + caption_h), (20, 20, 20, 235))
+        card.alpha_composite(image, (0, 0))
+        draw = ImageDraw.Draw(card)
+        y = image.height + padding
+        for line in lines:
+            draw.text(((image.width - draw.textbbox((0, 0), line, font=font, stroke_width=2)[2]) / 2, y),
+                      line, font=font, fill=(255, 255, 255, 255),
+                      stroke_width=2, stroke_fill=(0, 0, 0, 255))
+            y += line_height
+        image = card
+    rgba = np.asarray(image)
+    bgra = cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGRA)
+    return Asset([bgra], [100])
+
+
+def load_meme_assets():
+    """Generate reaction-specific captioned overlays from the licensed local art."""
+    memes = {}
+    for index, pose in enumerate(POSES):
+        original = load_asset(pose)
+        captions = MEME_CAPTIONS.get(pose, ("THAT IS A REACTION",))
+        caption = captions[0]
+        memes[pose] = render_meme_card(original, caption)
+        print(f"  meme card       {pose}  ({caption})")
+    return memes
+
+
 def load_asset(pose):
     path = find_asset_file(pose)
     if path is None:
@@ -1353,8 +1457,8 @@ def main():
         print(f"Saved {CALIB_FILE}. Now run:  python {os.path.basename(__file__)}")
         return
 
-    print("Assets:")
-    assets = {pose: load_asset(pose) for pose in POSES}
+    print("Generating reaction memes:")
+    assets = load_meme_assets()
     variants = {}
     manifest = os.path.join(HERE, "assets", "variants.json")
     if os.path.isfile(manifest):
@@ -1365,7 +1469,9 @@ def main():
                 for name in names:
                     image = cv2.imread(os.path.join(HERE, "assets", name), cv2.IMREAD_UNCHANGED)
                     if image is not None:
-                        variants.setdefault(pose, []).append(Asset([to_bgra(image)], [100]))
+                        variants.setdefault(pose, []).append(
+                            render_meme_card(Asset([to_bgra(image)], [100]),
+                                             MEME_CAPTIONS.get(pose, ("THAT IS A REACTION",))[0]))
 
     vcam = None
     if not args.no_vcam:

@@ -8,7 +8,8 @@ import numpy as np
 
 from its_giving_v2 import (Baseline, CueSmoother, PersonalBaseline, POSES, ReactionGate,
                            OverlayLatch, VariantSelector, assign_track_ids, decide, find_asset_file,
-                           load_asset, upward_gaze, head_pose_angles)
+                           load_asset, upward_gaze, head_pose_angles,
+                           MEME_CAPTIONS, load_meme_assets, render_meme_card)
 
 
 class ReactionDetectionTests(unittest.TestCase):
@@ -111,6 +112,23 @@ class ReactionDetectionTests(unittest.TestCase):
             raw = "flirty" if i % 2 else "yawn"
             now = 1 + i / 30
             self.assertIsNone(latch.update(raw, gate.update(raw, now), now))
+
+    def test_every_reaction_generates_captioned_meme_art(self):
+        memes = load_meme_assets()
+        self.assertEqual(set(memes), set(POSES))
+        for pose, asset in memes.items():
+            with self.subTest(pose=pose):
+                self.assertTrue(asset.frames)
+                self.assertEqual(asset.frames[0].ndim, 3)
+                self.assertEqual(asset.frames[0].shape[2], 4)
+                self.assertTrue(all(len(caption) >= 8 for caption in MEME_CAPTIONS[pose]))
+
+    def test_generated_card_is_face_overlay_compatible(self):
+        original = load_asset("yawn")
+        card = render_meme_card(original, MEME_CAPTIONS["yawn"][0])
+        self.assertEqual(len(card.frames), 1)
+        self.assertEqual(card.frames[0].shape[2], 4)
+        self.assertGreater(card.frames[0].shape[0], original.frames[0].shape[0])
 
     def test_previous_reactions_keep_their_original_art(self):
         original = ("time_out", "heart", "cover_nose", "crashing_out", "dance",
