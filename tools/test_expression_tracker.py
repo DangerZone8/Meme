@@ -51,6 +51,18 @@ class ExpressionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             emotieff_probabilities(np.zeros(7, np.float32))
 
+    def test_packaged_emotieff_weights_run_in_opencv(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models",
+                            "emotieff_mbf_va_mtl.onnx")
+        if not os.path.isfile(path):
+            self.skipTest("The packaged EmotiEffLib model is downloaded in Windows CI")
+        net = cv2.dnn.readNetFromONNX(path)
+        net.setInput(np.zeros((1, 3, 112, 112), np.float32))
+        scores = emotieff_probabilities(net.forward())
+        self.assertEqual(set(scores), set(LABELS))
+        self.assertTrue(np.isfinite(list(scores.values())).all())
+        self.assertAlmostEqual(sum(scores.values()), 1.0, places=6)
+
     def test_emotieff_worker_preserves_independent_face_ids(self):
         class Net:
             def setInput(self, blob):

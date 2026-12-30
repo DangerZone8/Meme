@@ -36,10 +36,19 @@ def self_test():
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.zeros((240, 320, 3), np.uint8))
         for detector in detectors:
             detector.detect_for_video(image, 1)
-        net = cv2.dnn.readNetFromONNX(os.path.join(engine.HERE, "models", "human_emotion.onnx"))
-        net.setInput(np.zeros((1, 1, 64, 64), np.float32))
-        if not np.isfinite(net.forward()).all():
-            raise RuntimeError("Expression model returned invalid values")
+        from expression_tracker import ExpressionTracker, emotieff_probabilities
+        human_net = cv2.dnn.readNetFromONNX(os.path.join(engine.HERE, "models", "human_emotion.onnx"))
+        human_net.setInput(np.zeros((1, 1, 64, 64), np.float32))
+        if not np.isfinite(human_net.forward()).all():
+            raise RuntimeError("Human expression model returned invalid values")
+        emotieff_path = paths["emotieff_mbf_va_mtl.onnx"]
+        emotieff_net = cv2.dnn.readNetFromONNX(emotieff_path)
+        emotieff_net.setInput(np.zeros((1, 3, 112, 112), np.float32))
+        emotieff_scores = emotieff_probabilities(emotieff_net.forward())
+        if set(emotieff_scores) != {"angry", "disgust", "fear", "happy", "sad", "surprise", "neutral"}:
+            raise RuntimeError("EmotiEffLib expression model returned invalid labels")
+        tracker = ExpressionTracker(emotieff_path, model_kind="emotieff")
+        tracker.stop()
         for pose in engine.POSES:
             engine.load_asset(pose)
     finally:
