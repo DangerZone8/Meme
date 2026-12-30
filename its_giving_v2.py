@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-its_giving_v2.py — meme reactions on top of your face, live in Zoom / Meet.
+its_giving_v2.py â€” meme reactions on top of your face, live in Zoom / Meet.
 
 Same as its_giving.py, but expression thresholds are measured in standard
 deviations above your own resting face rather than against fixed constants.
@@ -42,7 +42,7 @@ HOLD_SECONDS = 0.45
 # Trigger on the first confident frame. Assets are preloaded at startup, so
 # reaction changes never wait for disk access.
 # Expression matches can react on the first frame. Spatial hand/body gestures
-# need two consecutive frames (about 33–67 ms at normal webcam rates) to avoid
+# need two consecutive frames (about 33â€“67 ms at normal webcam rates) to avoid
 # accidental triggers from landmark jitter.
 REACTION_DELAY = {
     "clapping": 0.0, "head_nod": 0.0, "head_shake": 0.0, "shrug": 0.0,
@@ -190,6 +190,7 @@ MODELS = {
     "face_detector.tflite": "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
     "hand_landmarker.task": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
     "pose_landmarker_lite.task": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+    "emotieff_mbf_va_mtl.onnx": "https://raw.githubusercontent.com/sb-ai-lab/EmotiEffLib/main/models/affectnet_emotions/onnx/mbf_va_mtl.onnx",
 }
 # PyInstaller extracts bundled read-only resources into _MEIPASS in one-file mode.
 RESOURCE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -242,7 +243,7 @@ def preflight(model_path):
           f"mediapipe {getattr(mp, '__version__', '?')}, exit {proc.returncode}).\n")
     if "Service is unavailable" in err or "MetalHelper" in err or proc.returncode == -6:
         print("Cause: mediapipe 0.10.30+ ships macOS wheels that abort on startup.\n"
-              "Fix (Python 3.11 or 3.12) — install the pinned set:\n"
+              "Fix (Python 3.11 or 3.12) â€” install the pinned set:\n"
               "  pip install -r requirements.txt\n"
               "If you already installed something newer by hand, force it back:\n"
               '  pip install "mediapipe==0.10.21" "numpy<2" "opencv-python<5" "opencv-contrib-python<5"\n')
@@ -399,14 +400,14 @@ def calibration_warnings(base):
     """Catch the two ways a calibration goes wrong: mid-expression, or fidgeting."""
     out = []
     if base.mean.get("jawOpen", 0) > 0.30:
-        out.append("your mouth looks like it was open — don't talk during calibration")
+        out.append("your mouth looks like it was open â€” don't talk during calibration")
     if max(base.mean.get("noseSneerLeft", 0), base.mean.get("noseSneerRight", 0)) > 0.15:
-        out.append("your nose was scrunched — hold a bored face, not a reaction")
+        out.append("your nose was scrunched â€” hold a bored face, not a reaction")
     if max(base.mean.get("browInnerUp", 0), base.mean.get("browOuterUpLeft", 0)) > 0.35:
-        out.append("your eyebrows were up — relax them")
+        out.append("your eyebrows were up â€” relax them")
     pinned = sum(1 for k, v in base.sigma.items() if v >= SIGMA_CEIL)
     if pinned > 12:
-        out.append("you moved a lot — sit still and try again for a tighter baseline")
+        out.append("you moved a lot â€” sit still and try again for a tighter baseline")
     return out
 
 
@@ -443,14 +444,14 @@ def run_calibration(cap, face_det, clock, args, W, H, window):
 
     if col.n < CALIB_MIN_SAMPLES:
         print(f"Calibration failed: only {col.n} usable frames"
-              f"{' — your face was never detected' if not seen_face else ''}.\n"
+              f"{' â€” your face was never detected' if not seen_face else ''}.\n"
               "  - light your face from the front, sit head-and-shoulders in frame, and try again")
         return None
     base = col.finish()
     print(f"Calibrated on {base.samples} frames. Your neutral face:")
     for name in ("jawOpen", "noseSneerLeft", "browDownLeft", "mouthFrownLeft", "eyeSquintLeft"):
         if name in base.mean:
-            print(f"  {name:16s} {base.mean[name]:.3f} ± {base.sigma[name]:.3f}")
+            print(f"  {name:16s} {base.mean[name]:.3f} Â± {base.sigma[name]:.3f}")
     for w in calibration_warnings(base):
         print(f"  ! {w}")
     return base
@@ -1278,6 +1279,8 @@ def main():
     cv2.setNumThreads(1)
     ap = argparse.ArgumentParser()
     ap.add_argument("--camera", type=int, default=0, help="webcam index (try 1 if 0 is your iPhone)")
+    ap.add_argument("--expression-model", choices=("human", "emotieff"), default="human",
+                    help="select the local per-face expression model")
     ap.add_argument("--calibrate", action="store_true", help="learn your neutral face, save it, and exit")
     ap.add_argument("--no-calibration", action="store_true", help="ignore calibration.json; use the generic baseline")
     ap.add_argument("--no-vcam", action="store_true", help="preview only; don't start the virtual camera")
@@ -1388,7 +1391,10 @@ def main():
     gestures = GestureTracker(hand_det, pose_det, W, H)
     expressions = None
     try:
-        expressions = ExpressionTracker(os.path.join(HERE, "models", "human_emotion.onnx"))
+        if args.expression_model == "emotieff":
+            expressions = ExpressionTracker(model_paths["emotieff_mbf_va_mtl.onnx"], model_kind="emotieff")
+        else:
+            expressions = ExpressionTracker(os.path.join(HERE, "models", "human_emotion.onnx"))
     except Exception as error:
         print(f"Expression model unavailable; using landmarks: {error}")
     publisher = VirtualCameraPublisher(vcam) if vcam else None

@@ -120,3 +120,19 @@ It also uses MediaPipe's facial transformation matrix and bilateral eye
 direction to support side-glance detection, with a landmark fallback when
 a transform is unavailable. The demo does not supply a validated accuracy
 benchmark for this desktop camera pipeline.
+
+### Optional EmotiEffLib expression model
+
+The Windows build bundles EmotiEffLib's compact MobileFaceNet multitask ONNX
+weights. Launch the engine with `--expression-model emotieff` to select it.
+The default remains the Human expression model. Both model paths classify each
+tracked face independently and preserve the existing gesture rules and meme
+routing. The EmotiEffLib model predicts broad AffectNet expressions, so yawns,
+winks, poses and other specific meme reactions still depend on landmark cues.
+
+To measure personal accuracy, record consented clips for each person and label
+each clip with the intended reaction. Keep different people and recording
+sessions separated between tuning and evaluation. Compare both model choices
+on those held-out clips before setting a default. Public expression datasets
+and pretrained benchmarks do not establish 100% accuracy for a particular
+webcam, person or set of meme gestures.

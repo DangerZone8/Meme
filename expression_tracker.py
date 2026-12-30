@@ -7,6 +7,9 @@ import cv2
 import numpy as np
 
 LABELS = ("angry", "disgust", "fear", "happy", "sad", "surprise", "neutral")
+EMOTIEFF_LABELS = ("angry", "contempt", "disgust", "fear", "happy", "neutral", "sad", "surprise")
+EMOTIEFF_MEAN = np.asarray((0.5, 0.5, 0.5), dtype=np.float32)
+EMOTIEFF_STD = np.asarray((0.5, 0.5, 0.5), dtype=np.float32)
 
 
 def face_blob(frame, face):
@@ -26,11 +29,7 @@ def face_blob(frame, face):
 
 
 def fuse_expression(raw, cues, scores):
-    """Use a confident second opinion only with matching landmark evidence.
-
-    Specific gestures and expressions keep priority. An uncertain or missing
-    model result leaves the existing rules unchanged.
-    """
+    """Use a confident second opinion only when facial cues agree."""
     if not scores:
         return raw
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
@@ -48,13 +47,9 @@ def fuse_expression(raw, cues, scores):
         "disgust": (get("sneer") > 0.06 or get("z_disgust") > 6.0, "disgusted"),
         "fear": (get("brow_up") > 0.38 and get("eyes_wide") > 0.22, "confused"),
     }
-    # Never replace a more specific gesture, wink, yawn or asymmetric smile.
-    broad = {None, "open_mouth", "laughing", "crying", "shocked",
-             "angry", "disgusted", "confused"}
+    broad = {None, "open_mouth", "laughing", "crying", "shocked", "angry", "disgusted", "confused"}
     if raw not in broad:
         return raw
-    # A neutral model prediction can reject weak, ambiguous rule matches.
-    # Strong landmark evidence still works when the model is wrong.
     weak = {
         "shocked": get("eyes_wide") < 0.48 or get("jaw") < 0.28,
         "angry": get("z_brow") < 4.5,
@@ -71,7 +66,6 @@ def fuse_expression(raw, cues, scores):
 
 
 def reaction_confidence(raw, scores):
-    """Return model support only for reactions with a corresponding label."""
     labels = {"laughing": "happy", "grin": "happy", "delighted": "happy",
               "shocked": "surprise", "angry": "angry", "annoyed": "angry",
               "disgusted": "disgust", "crying": "sad", "worried": "sad",
@@ -79,10 +73,49 @@ def reaction_confidence(raw, scores):
     return (scores or {}).get(labels.get(raw), 0.0)
 
 
+def emotieff_blob(frame, face):
+    """Preprocess one tracked face for EmotiEffLib's 112px MobileFaceNet model."""
+    x0, y0, x1, y1 = face.box
+    side = max(x1 - x0, y1 - y0) * 1.16
+    if side < 24:
+        return None
+    center = ((x0 + x1) / 2, (y0 + y1) / 2)
+    matrix = cv2.getRotationMatrix2D(center, face.roll, 112 / side)
+    matrix[0, 2] += 55.5 - center[0]
+    matrix[1, 2] += 55.5 - center[1]
+    crop = cv2.warpAffine(frame, matrix, (112, 112), flags=cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_REFLECT_101)
+    rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+    normalized = (rgb - EMOTIEFF_MEAN) / EMOTIEFF_STD
+    return normalized.transpose(2, 0, 1)[None, ...]
+
+
+def emotieff_probabilities(logits):
+    """Map EmotiEffLib's eight AffectNet outputs to ScreenFilter expression labels."""
+    values = np.asarray(logits, dtype=np.float32).reshape(-1)
+    if len(values) == 10:
+        values = values[:8]
+    if len(values) != len(EMOTIEFF_LABELS) or not np.isfinite(values).all():
+        raise ValueError("EmotiEffLib model must return eight emotion logits or ten MTL outputs")
+    values = values - values.max()
+    probs = np.exp(values)
+    probs /= probs.sum()
+    labels = ("angry", "disgust", "fear", "happy", "sad", "surprise", "neutral")
+    indices = {"angry": 0, "disgust": 2, "fear": 3, "happy": 4,
+               "sad": 6, "surprise": 7, "neutral": 5}
+    mapped = {label: float(probs[indices[label]]) for label in labels}
+    total = sum(mapped.values())
+    return {label: value / total for label, value in mapped.items()}
+
+
+
 class ExpressionTracker:
     """Keep inference off the render thread and discard stale results."""
-    def __init__(self, model_path, net=None):
+    def __init__(self, model_path, net=None, model_kind="human"):
+        self.model_kind = model_kind
         self.net = net if net is not None else cv2.dnn.readNetFromONNX(os.fspath(model_path))
+        if model_kind not in ("human", "emotieff"):
+            raise ValueError(f"Unknown expression model: {model_kind}")
         self.condition = threading.Condition()
         self.pending = None
         self.scores = {}
@@ -98,7 +131,7 @@ class ExpressionTracker:
         self.next_submit = now + 0.08
         batch = []
         for person_id, face in zip(ids, faces):
-            blob = face_blob(frame, face)
+            blob = emotieff_blob(frame, face) if self.model_kind == "emotieff" else face_blob(frame, face)
             if blob is not None:
                 batch.append((person_id, blob))
         with self.condition:
@@ -124,9 +157,16 @@ class ExpressionTracker:
                 for person_id, blob in batch:
                     self.net.setInput(blob)
                     values = self.net.forward().reshape(-1)
-                    if len(values) != len(LABELS) or not np.isfinite(values).all():
-                        continue
-                    current = dict(zip(LABELS, map(float, values)))
+                    if self.model_kind == "emotieff":
+                        try:
+                            current = emotieff_probabilities(values)
+                        except ValueError:
+                            continue
+                    else:
+                        if len(values) != len(LABELS) or not np.isfinite(values).all():
+                            continue
+                        current = dict(zip(LABELS, map(float, values)))
+                    current.setdefault("neutral", 0.0)
                     previous = self.scores.get(person_id)
                     if previous and 0 < when - previous[0] < 0.30:
                         change = sum(abs(v - previous[1][k]) for k, v in current.items())
