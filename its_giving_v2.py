@@ -620,18 +620,6 @@ def render_meme_card(asset, caption, width=384):
     return Asset([bgra], [100])
 
 
-def load_meme_assets():
-    """Generate reaction-specific captioned overlays from the licensed local art."""
-    memes = {}
-    for index, pose in enumerate(POSES):
-        original = load_asset(pose)
-        captions = MEME_CAPTIONS.get(pose, ("THAT IS A REACTION",))
-        caption = captions[0]
-        memes[pose] = render_meme_card(original, caption)
-        print(f"  meme card       {pose}  ({caption})")
-    return memes
-
-
 def load_asset(pose):
     path = find_asset_file(pose)
     if path is None:
@@ -659,6 +647,37 @@ def load_asset(pose):
         raise FileNotFoundError(f"Missing or unreadable reaction asset: {pose}")
     print(f"  {pose:16s} {os.path.basename(path)}  ({len(frames)} frame{'s' if len(frames) > 1 else ''})")
     return Asset(frames, durations)
+
+
+
+def load_meme_assets():
+    """Create a local captioned meme library for every reaction and variant."""
+    memes = {}
+    variants = {}
+    manifest_path = os.path.join(HERE, "assets", "variants.json")
+    manifest = {}
+    if os.path.isfile(manifest_path):
+        with open(manifest_path, encoding="utf-8") as stream:
+            manifest = json.load(stream)
+    for pose in POSES:
+        captions = MEME_CAPTIONS.get(pose, ("THAT IS A REACTION",))
+        base = load_asset(pose)
+        sources = [base]
+        for name in manifest.get(pose, []):
+            image = cv2.imread(os.path.join(HERE, "assets", name), cv2.IMREAD_UNCHANGED)
+            if image is not None:
+                sources.append(Asset([to_bgra(image)], [100]))
+        cards = []
+        for source_index, source in enumerate(sources):
+            for caption_index, caption in enumerate(captions):
+                card = render_meme_card(source, caption)
+                if source_index == 0 and caption_index == 0:
+                    memes[pose] = card
+                else:
+                    cards.append(card)
+        variants[pose] = cards
+        print(f"  meme cards      {pose}  ({1 + len(cards)} generated)")
+    return memes, variants
 
 
 def overlay(frame, sprite, x, y):
@@ -1458,20 +1477,7 @@ def main():
         return
 
     print("Generating reaction memes:")
-    assets = load_meme_assets()
-    variants = {}
-    manifest = os.path.join(HERE, "assets", "variants.json")
-    if os.path.isfile(manifest):
-        with open(manifest, encoding="utf-8") as stream:
-            for pose, names in json.load(stream).items():
-                if pose not in assets:
-                    continue
-                for name in names:
-                    image = cv2.imread(os.path.join(HERE, "assets", name), cv2.IMREAD_UNCHANGED)
-                    if image is not None:
-                        variants.setdefault(pose, []).append(
-                            render_meme_card(Asset([to_bgra(image)], [100]),
-                                             MEME_CAPTIONS.get(pose, ("THAT IS A REACTION",))[0]))
+    assets, variants = load_meme_assets()
 
     vcam = None
     if not args.no_vcam:

@@ -114,14 +114,16 @@ class ReactionDetectionTests(unittest.TestCase):
             self.assertIsNone(latch.update(raw, gate.update(raw, now), now))
 
     def test_every_reaction_generates_captioned_meme_art(self):
-        memes = load_meme_assets()
+        memes, variants = load_meme_assets()
         self.assertEqual(set(memes), set(POSES))
+        self.assertEqual(set(variants), set(POSES))
         for pose, asset in memes.items():
             with self.subTest(pose=pose):
                 self.assertTrue(asset.frames)
                 self.assertEqual(asset.frames[0].ndim, 3)
                 self.assertEqual(asset.frames[0].shape[2], 4)
                 self.assertTrue(all(len(caption) >= 8 for caption in MEME_CAPTIONS[pose]))
+                self.assertGreaterEqual(len(variants[pose]), len(MEME_CAPTIONS[pose]) - 1)
 
     def test_generated_card_is_face_overlay_compatible(self):
         original = load_asset("yawn")
